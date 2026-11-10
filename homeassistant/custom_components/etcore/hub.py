@@ -123,6 +123,11 @@ class EtCoreHub:
         # Object with async_load() -> int and async_save(int); see __init__.py.
         self._counter_store = counter_store
         self._seq_reserved = 0
+        from .gateway_router import GatewayRouter
+        self.children = GatewayRouter(self, self._deliver_message, time.monotonic)
+        self.firmware = {}
+        self._state_received_mono = {}
+        self._last_command_result = {}
 
     @property
     def port(self) -> int:
@@ -134,14 +139,14 @@ class EtCoreHub:
 
     @property
     def devices(self) -> dict[str, dict[str, Any]]:
-        return dict(self._devices)
+        return {**self._devices, **self.children.devices}
 
-    def register_listener(self, cb: Callable[[dict[str, Any]], None]) -> None:
+    def register_listener(self, cb: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
         self._message_listeners.append(cb)
         # The hub starts before the platforms, and a device can answer the start-up
         # announce before a platform listens. Hand the new listener what is already
         # known (hello, then the last state) so no entity misses it.
-        for dev in list(self._devices.values()):
+        for dev in list(self.devices.values()):
             if not dev.get("name"):
                 continue
             base = {"v": 1, "id": dev["id"], "class": dev.get("class"), "boot": dev.get("boot"), "_replay": True}
@@ -149,14 +154,26 @@ class EtCoreHub:
             if isinstance(dev.get("state"), dict):
                 self.hass.add_job(cb, {**base, "type": "state", "payload": dict(dev["state"])})
 
-    def register_removed_listener(self, cb: Callable[[str], None]) -> None:
+        return lambda: self._message_listeners.remove(cb) if cb in self._message_listeners else None
+
+    def register_removed_listener(self, cb: Callable[[str], None]) -> Callable[[], None]:
         self._removed_listeners.append(cb)
+        return lambda: self._removed_listeners.remove(cb) if cb in self._removed_listeners else None
 
     def forget_device(self, dev_id: str) -> bool:
         """Drop a device (removed in HA). If it is still out there it comes back
         as new with its next packet, and the platforms create fresh entities."""
+        if dev_id in self.children.routes:
+            self.children.forget(dev_id)
+            for cb in list(self._removed_listeners):cb(dev_id)
+            return True
         if dev_id not in self._devices:
             return False
+        for child_id in self.children.forget_gateway(dev_id):
+            for cb in list(self._removed_listeners):cb(child_id)
+        self.firmware.pop(dev_id,None)
+        self._state_received_mono.pop(dev_id,None)
+        self._last_command_result.pop(dev_id,None)
         self._devices.pop(dev_id)
         for cmd_id, pend in list(self._pending.items()):
             if pend["dev_id"] == dev_id:
@@ -168,8 +185,9 @@ class EtCoreHub:
             cb(dev_id)
         return True
 
-    def register_status_listener(self, cb: Callable[[dict[str, Any]], None]) -> None:
+    def register_status_listener(self, cb: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
         self._status_listeners.append(cb)
+        return lambda: self._status_listeners.remove(cb) if cb in self._status_listeners else None
 
     async def async_start(self) -> None:
         if self._counter_store is not None:
@@ -232,6 +250,34 @@ class EtCoreHub:
         self._record_message(msg, addr[0])
         self._remember_event(msg)
 
+        if msg.get("type")=="state":self._state_received_mono[msg["id"]]=time.monotonic()
+        self._track_firmware(msg)
+        self.children.receive(msg)
+        self._deliver_message(msg)
+
+    def _track_firmware(self, msg: dict[str, Any]) -> None:
+        if not msg.get("_encrypted"):
+            return
+        from .firmware_status import FirmwareStatus
+        dev_id=msg.get("id")
+        payload=msg.get("payload")
+        if not dev_id or not isinstance(payload,dict):return
+        try:
+            if msg.get("type")=="hello":
+                ota=payload.get("ota")
+                if ota is None:ota={"ready":False}
+                if not isinstance(ota,dict):return
+                info=self._devices.get(dev_id,{})
+                tracker=self.firmware.get(dev_id) or FirmwareStatus()
+                tracker.hello(version=payload.get("fw"),boot=info.get("boot"),ota_ready=ota.get("ready",False))
+                self.firmware[dev_id]=tracker
+            elif msg.get("type")=="state" and payload.get("kind")=="ota_status":
+                tracker=self.firmware.get(dev_id)
+                if tracker is not None:tracker.report(payload.get("request_id"),phase=payload.get("phase"),progress=payload.get("progress"),failure_code=payload.get("failure_code"))
+        except ValueError:
+            _LOGGER.debug("Rejected malformed firmware status for %s",dev_id)
+
+    def _deliver_message(self, msg: dict[str, Any]) -> None:
         # Straight to the entities (all @callback, and this runs in the event loop):
         # hass.add_job would wake the loop through its pipe and inspect the
         # callback on every packet.
@@ -601,6 +647,13 @@ class EtCoreHub:
                     dev["online"] = False
                     self._fire_status(dev_id, "offline")
 
+            for child_id in self.children.refresh():
+                info=self.children.devices[child_id]
+                status={'id':child_id,'online':info['online'],'reason':info['health_reason']}
+                for callback in list(self._status_listeners):
+                    try:callback(status)
+                    except Exception:_LOGGER.exception("ET-Core child status listener failed")
+
     def _fire_status(self, dev_id: str, reason: str) -> None:
         dev = self._devices.get(dev_id) or {}
         # Recent online/offline changes, for "this device keeps dropping out".
@@ -661,8 +714,29 @@ class EtCoreHub:
             stats = dict(dev.get("stats") or _new_stats())
             stats["ack_ms_avg"] = round(stats["ack_ms_sum"] / stats["acked"], 1) if stats["acked"] else None
             item["stats"] = stats
+            from .device_health import health
+            stale=(dev.get("hello") or {}).get("stale_after")
+            if type(stale) not in (int,float) or not 1<=stale<=86400:stale=None
+            wifi=(dev.get("state") or {}).get("wifi_connected")
+            if not isinstance(wifi,bool):wifi=None
+            result=health(now=time.monotonic(),online=bool(dev.get("online")),
+                          last_reading=self._state_received_mono.get(dev["id"]),stale_after=stale,
+                          wifi_connected=wifi,command_failed=self._last_command_result.get(dev["id"],(0,True))[1] is False)
+            item["health_reason"]=result.reason.value
+            item["reading_age"]=result.age
+
+            if tracker:=self.firmware.get(dev["id"]):
+                item["firmware_status"]={"version":tracker.current_version,"ota_ready":tracker.ota_ready,
+                                         "phase":tracker.phase,"progress":tracker.progress,"failure_code":tracker.failure_code}
             item["changes_10min"] = sum(1 for t in dev.get("status_changes") or [] if now - t < 600)
             item.pop("status_changes", None)
+            devices.append(item)
+        self.children.refresh()
+        for child in self.children.devices.values():
+            item=dict(child)
+            gateway,child_id=self.children.routes[child['id']]
+            health=self.children.registries[gateway].children[child_id].status(time.monotonic(),bool(self._devices.get(gateway,{}).get('online')))
+            item['age']=health.age;item['health_reason']=health.reason.value
             devices.append(item)
         devices.sort(key=lambda d: str(d.get("id") or ""))
         return {
@@ -701,6 +775,9 @@ class EtCoreHub:
         The hub assigns cmd_id. A resend uses a new seq (devices drop old ones) but
         the same cmd_id, which the device recognises and only acks again.
         """
+        if dev_id in self.children.routes:
+            self.children.send_command(dev_id,dev_class,payload)
+            return
         if not self._transport:
             return
         if not (self._devices.get(dev_id) or {}).get("last_addr"):
@@ -748,6 +825,7 @@ class EtCoreHub:
             return
         self._pending.pop(cmd_id, None)
         self._cmd_fail_count += 1
+        self._record_command_result(pend["dev_id"],pend["t0"],False)
         (self._devices.get(pend["dev_id"]) or {}).setdefault("stats", _new_stats())["failed"] += 1
         self._add_event({"dir": "hub", "type": "cmd_failed", "id": pend["dev_id"], "class": pend["class"],
                          "cmd_id": cmd_id, "tries": pend["tries"]})
@@ -758,6 +836,10 @@ class EtCoreHub:
         self._warn_limited(f"cmdfail:{pend['dev_id']}",
                            "ET-Core command to %s not acknowledged after %d tries",
                            pend["dev_id"], pend["tries"])
+
+    def _record_command_result(self, dev_id: str, started: float, success: bool) -> None:
+        previous=self._last_command_result.get(dev_id)
+        if previous is None or started>=previous[0]:self._last_command_result[dev_id]=(started,success)
 
     def _handle_ack(self, dev_id: str, payload: dict[str, Any]) -> float | None:
         """Settle a pending command; returns its round trip in ms when it is done."""
@@ -784,6 +866,7 @@ class EtCoreHub:
         self._pending.pop(cmd_id, None)
         ms = round((time.monotonic() - pend["t0"]) * 1000, 1)
         stats = (self._devices.get(dev_id) or {}).setdefault("stats", _new_stats())
+        self._record_command_result(dev_id,pend["t0"],True)
         stats["acked"] += 1
         stats["ack_ms_last"] = ms
         stats["ack_ms_sum"] += ms

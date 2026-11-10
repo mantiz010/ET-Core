@@ -89,6 +89,18 @@ class EtCoreSim(unittest.IsolatedAsyncioTestCase):
         print(f"\n    offline detected {took:.1f}s after unplug (ttl 6s)")
         self.assertLess(took, 8.5)
 
+    async def test_encrypted_gateway_child_command_and_expiry(self):
+        hub=await self.hub()
+        d=self.device("gatewayNative","bridge.gateway",env={"ETCORE_SIM_RICH":"1"})
+        self.assertTrue(await wait_for(lambda:bool(hub.children.devices),5))
+        uid=next(iter(hub.children.devices))
+        self.assertTrue(await wait_for(lambda:hub.devices[uid].get("online"),5))
+        hub.send_command(uid,"select.option",{"op":"select","option":"high"})
+        self.assertTrue(await wait_for(lambda:hub.devices[uid].get("state",{}).get("option")=="high",5))
+        self.assertTrue(await wait_for(lambda:not hub._pending,3))
+        self.assertTrue(await wait_for(lambda:not hub.devices[uid]["online"],6))
+        self.assertTrue(hub.devices["gatewayNative"]["online"],"Child freshness must not depend on continuing parent leases")
+
     async def test_native_media_encrypted_commands_and_state(self):
         hub = await self.hub()
         d = self.device("audioNative", "media_player.audio", env={"ETCORE_SIM_RICH":"1"})

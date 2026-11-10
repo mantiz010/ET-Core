@@ -24,13 +24,20 @@ static char g_effect[32] = "Solid";
 static char g_preset[16] = "low";
 static bool g_sw[3] = {false, false, false};
 static float g_value = 21.5f;
+static char g_child_option[8]="low";
 static char g_media_state[16] = "idle";
 static char g_media_url[641] = "";
 static float g_media_volume = 0.3f;
 static bool is(const char* prefix) { return strncmp(g_class, prefix, strlen(prefix)) == 0; }
 
 static void publish() {
-  if (g_rich && strcmp(g_class, "media_player.audio") == 0) {
+  if (g_rich && strcmp(g_class,"bridge.gateway")==0) {
+    JsonDocument hello; JsonObject p=hello.to<JsonObject>();p["kind"]="child_hello";
+    JsonObject child=p["child"].to<JsonObject>();child["id"]="choice";child["name"]="Synthetic selector";child["class"]="select.option";child["stale_after"]=3;
+    JsonArray caps=child["capabilities"].to<JsonArray>();caps.add("select");
+    JsonArray options=child["options"].to<JsonArray>();options.add("low");options.add("high");core.sendState(p);
+    JsonDocument state;JsonObject q=state.to<JsonObject>();q["kind"]="child_state";q["child_id"]="choice";q["values"]["option"]=g_child_option;core.sendState(q);
+  } else if (g_rich && strcmp(g_class, "media_player.audio") == 0) {
     JsonDocument d; JsonObject p=d.to<JsonObject>();
     p["state"]=g_media_state; p["volume"]=g_media_volume;
     p["url"]=g_media_url; core.sendState(p);
@@ -116,6 +123,10 @@ static void onCommand(const char* cls, JsonObject payload) {
   if (strcmp(cls, g_class) != 0) return;
   if (payload["on"].is<bool>() && !payload["switch_id"].is<const char*>()) g_on = payload["on"].as<bool>();
   if (g_rich) applyRich(payload);
+  if (g_rich && strcmp(g_class,"bridge.gateway")==0 && strcmp(payload["op"] | "","child_command")==0) {
+    const char* option=payload["command"]["option"] | "";
+    if (!strcmp(option,"low") || !strcmp(option,"high")) snprintf(g_child_option,sizeof g_child_option,"%s",option);
+  }
   if (g_rich && strcmp(g_class,"media_player.audio")==0) {
     const char* op=payload["op"] | "";
     if (!strcmp(op,"volume")) g_media_volume=payload["volume"] | 0.0f;
