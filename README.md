@@ -198,3 +198,7 @@ WROVER OTA while retaining HTTP/HTTPS audio streaming. See the
 [media-player contract and acceptance gates](docs/media-player.md) and the
 [staged MQTT replacement roadmap](docs/mqtt-replacement-roadmap.md). A successful
 compile or simulator run is not a completed hardware migration.
+
+### Firmware compatibility view
+
+Health & security now separates application firmware, ET-Core library version and reported OTA readiness. Older libraries prompt review, not automatic flashing. See the [compatibility view guide](docs/firmware-compatibility.md).
