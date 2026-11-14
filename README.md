@@ -202,3 +202,7 @@ compile or simulator run is not a completed hardware migration.
 ### Firmware compatibility view
 
 Health & security now separates application firmware, ET-Core library version and reported OTA readiness. Older libraries prompt review, not automatic flashing. See the [compatibility view guide](docs/firmware-compatibility.md).
+
+### OTA workflow candidate
+
+An [offline-tested operator workflow](docs/ota-workflow.md) validates application images, binds a reviewed target and backup, uploads with explicit confirmation, and checks authenticated reboot/version evidence. It is not installed in live Home Assistant. Current limited OTA metadata does not enable it; dashboard upload controls and device metadata integration remain separate work.
