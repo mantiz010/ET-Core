@@ -1,6 +1,6 @@
 # OTA workflow candidate
 
-**Status: offline-tested operator workflow; not installed in Home Assistant and not hardware-upload tested.** The dashboard remains read-only. No live device has been flashed for this change.
+**Status: offline candidate with operator CLI, admin dashboard and optional device metadata helper. Not installed in live Home Assistant or hardware-upload tested.** No live device has been flashed for this change.
 
 The current devices' `ota.ready` reports are insufficient to enable this workflow. Do not fill missing hardware facts with guesses or infer a board from its name. Existing manual ArduinoOTA may work, but this manager deliberately blocks until the required authenticated target contract is present.
 
@@ -71,7 +71,27 @@ Backup receipt `etcore-flash-backup/v1` fields: `device_id`, `hardware_id`, `fla
 
 Use `--store DIRECTORY` before the action to select a private journal directory. Token files must be mode 600; raw token text or a JSON object with `ha_token` is supported. Use the exact trusted HA origin; redirects are refused. Standard TLS certificate checking is retained. No production addresses or credentials are built in.
 
-Do not expose this operator CLI as an unauthenticated web endpoint. Dashboard upload controls, authenticated upload staging and device-side metadata reporting are subsequent integration work; the tested modules provide their transport and validation foundation.
+## Admin dashboard candidate
+
+Firmware & compatibility includes **Review an update** for administrators. Opening the dialog only reads status. Select a device and supply the application image, reviewed build manifest, full-flash backup and backup receipt. Missing authenticated hardware metadata blocks preparation. Upload requires the displayed review, explicit checkbox and OTA password. Passwords are not stored in the journal.
+
+The authenticated HTTP endpoints under `/etcore/api/ota` reject non-admin users. The dashboard accepts backups up to 32 MiB and images up to 8 MiB; the CLI supports backups up to 128 MiB. The backend serializes operations, rechecks device identity before upload, and tracks reboot/version confirmation. Closing the dialog does not cancel an upload already started. Interrupted uploads never resume automatically.
+
+## Device metadata helper
+
+Include `ETCoreOTAInfo.h` in a separately reviewed firmware build. Create one `ETCoreOTAInfo` instance and call `begin("your-reviewed-profile-id")` once during setup. Inside the firmware's **existing** `onHello` callback, after its other fields, call `metadata.append(hello, listenerReady, sha256PasswordConfigured)`. Preserve the existing callback's application fields and OTA hostname. This helper does not start OTA, Wi-Fi or any task; the sketch must still configure ArduinoOTA and service `ArduinoOTA.handle()` regularly.
+
+Only report `listenerReady` after starting that listener. Only report SHA256 password support when a nonempty password is configured using the modern Arduino-ESP32 implementation. The helper fails closed for unsupported core versions, unavailable metadata, secure boot or encrypted flash. It reads hardware identity, physical flash capacity (not the image's configured capacity), the next OTA partition and security state without writing flash/eFuses or reserving GPIOs.
+
+The partition digest covers exactly 3072 bytes at the configured partition-table offset, including padding, matching the generated `partitions.bin`. The profile ID must bind the exact reviewed FQBN, menu options and wiring; a chip model alone cannot establish these facts. Generate the corresponding manifest with:
+
+```sh
+python3 tools/ota_package.py app.bin partitions.bin \
+  --board-id your-reviewed-profile-id --firmware-version your-hello-fw \
+  --output manifest.json
+```
+
+The tool validates the application image and binds its descriptor and artifact hashes. It refuses to overwrite an existing manifest. It does not compile firmware or infer a hardware profile. Existing deployed devices need a separate reviewed firmware update to report this metadata; installing the new SDK alone changes nothing on them.
 
 ## Validation
 
@@ -82,3 +102,10 @@ Do not expose this operator CLI as an unauthenticated web endpoint. Dashboard up
 The validator also accepted existing ESP32 and ESP32-S3 application artifacts in read-only checks. This does not establish physical board compatibility or successful hardware upload.
 
 Image layout reference: [Espressif firmware image format](https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/firmware-image-format.html).
+
+The metadata helper was compile-checked with Arduino-ESP32 3.3.11 and the ArduinoJson 7.4.3 on these exact targets:
+
+- `esp32:esp32:esp32wrover:PartitionScheme=default,FlashMode=dio,FlashFreq=40`
+- `esp32:esp32:esp32c6:FlashSize=4M,PartitionScheme=default,CDCOnBoot=cdc`
+
+The compile fixture starts no network services and is not deployment firmware. Host tests exercise metadata failure gates with a mocked SDK, not physical flash. Dashboard tests use the actual Home Assistant HTTP view wrapper and a fake sender; phone/tablet browser tests use mocked responses. None establishes successful OTA on real hardware.

@@ -72,5 +72,7 @@ def firmware_command(hass,connection,msg):
 def setup_management(hass):
     if KEY in hass.data:return
     hass.data[KEY]={'lock':asyncio.Lock(),'manager':None}
+    from .ota_dashboard import setup_ota_dashboard
+    setup_ota_dashboard(hass)
     websocket_api.async_register_command(hass,migration_command)
     websocket_api.async_register_command(hass,firmware_command)
