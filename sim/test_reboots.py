@@ -145,5 +145,48 @@ class RebootsOnTheWire(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(hub2.reboots.summary("rbB", time.time())["last"].get("while_ha_off"))
 
 
+    async def test_restart_command_restarts_board_and_is_planned(self):
+        hub = await self.hub()
+        ip = self.ip()
+        d1 = self.device("rbC", ip)
+        self.assertTrue(await wait_for(lambda: "restart" in (hub.devices.get("rbC", {}).get("features") or []), 5),
+                        "encrypted board does not offer restart")
+        await asyncio.sleep(1.2)
+        hub.send_command("rbC", "switch.relay", {"_sys": "restart"})
+        self.assertTrue(await wait_for(lambda: d1.proc.poll() is not None, 3), "board did not restart")
+        self.assertIn("RESTART", "\n".join(d1.poll_lines()))
+        self.assertEqual(hub._cmd_fail_count, 0)
+        self.assertTrue(await wait_for(lambda: not hub.devices["rbC"]["online"], 1.0), "no bye before the restart")
+        await asyncio.sleep(0.6)
+        self.assertFalse(hub.devices["rbC"]["online"], "the board came back online between its bye and the restart")
+        self.assertTrue(any(e.get("type") == "bye" and e.get("id") == "rbC" for e in hub._events), "bye not received")
+        self.device("rbC", ip)                     # power-up after the restart
+        self.assertTrue(await wait_for(lambda: self.count(hub, "rbC") == 1, 8), "restart not counted")
+        self.assertTrue(hub.reboots.summary("rbC", time.time())["last"].get("planned"))
+
+    async def test_board_can_refuse_remote_restart(self):
+        hub = await self.hub()
+        d = Device("rbD", "switch.relay", self.ip(), PSK, lease_ms=500, env={"ETCORE_SIM_NORESTART": "1"})
+        self.devices.append(d)
+        self.assertTrue(await wait_for(lambda: hub.devices.get("rbD", {}).get("name"), 5))
+        self.assertNotIn("restart", hub.devices["rbD"].get("features") or [])
+        hub.send_command("rbD", "switch.relay", {"_sys": "restart"})
+        await asyncio.sleep(1.5)
+        self.assertIsNone(d.proc.poll(), "board restarted although its sketch forbids it")
+        self.assertTrue(hub.devices["rbD"]["online"])
+
+    async def test_plain_board_never_offers_restart(self):
+        h = make_hub(asyncio.get_running_loop(), None, MemoryCounterStore(), reboot_store=MemoryRebootStore())
+        await h.async_start()
+        self.hubs.append(h)
+        d = Device("rbE", "switch.relay", self.ip(), None, lease_ms=500)
+        self.devices.append(d)
+        self.assertTrue(await wait_for(lambda: h.devices.get("rbE", {}).get("name"), 5))
+        self.assertNotIn("restart", h.devices["rbE"].get("features") or [])
+        h.send_command("rbE", "switch.relay", {"_sys": "restart"})
+        await asyncio.sleep(1.5)
+        self.assertIsNone(d.proc.poll(), "an unencrypted board restarted on a plain command")
+
+
 if __name__ == "__main__":
     unittest.main()

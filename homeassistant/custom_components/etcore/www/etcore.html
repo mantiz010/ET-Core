@@ -1519,6 +1519,17 @@
       poll().catch(() => {});
     } catch (e) { toast(`Rename failed: ${errText(e)}`, true); }
   }
+  async function restartDevice(id) {
+    const d = S.byId[id];
+    if (!d) return;
+    const ok = await confirmBox(`Restart ${devName(d)}?`, `The board restarts now and is back in a few seconds. Its outputs may switch off while it starts up.`, "Restart", true);
+    if (!ok) return;
+    try {
+      await ws({ type: "etcore/restart_device", dev_id: id });
+      toast(`Restarting ${devName(d)}`);
+    } catch (e) { toast(`Restart failed: ${errText(e)}`, true); }
+  }
+
   async function removeDevice(id) {
     const d = S.byId[id];
     if (!d) return;
@@ -1998,6 +2009,7 @@ const char* ETCORE_TEST_KEY = "${key}";
       <div class="actions">
         ${admin ? `<button class="btn" data-dact="rename">Rename</button><button class="btn" data-dact="profile">Device type</button>` : ""}
         ${admin && d.hello?.ota?.ready && d.hello?.ota?.protocol==="etcore-chunk-v1" ? `<button class="btn" data-dact="firmware" ${!d.online || ["preparing","transferring","verifying","rebooting","checking_health"].includes(d.ota_job?.phase) ? "disabled" : ""}>Firmware update</button>` : ""}
+        ${admin && (d.features || []).includes("restart") ? `<button class="btn" data-dact="restart" ${d.online ? "" : "disabled"}>Restart</button>` : ""}
         ${d.ha_device_id ? `<button class="btn" data-dact="ha">Open in Home Assistant</button>` : ""}
         <button class="btn" data-dact="log">Show in live log</button>
         <button class="btn" data-dact="copy">Copy JSON</button>
@@ -2026,6 +2038,7 @@ const char* ETCORE_TEST_KEY = "${key}";
     if (a === "profile") editHealthProfile(d.id);
     if (a === "rename") renameDevice(d.id);
     if (a === "remove") removeDevice(d.id);
+    if (a === "restart") restartDevice(d.id);
     if (a === "ha") haNavigate(`/config/devices/device/${d.ha_device_id}`);
     if (a === "copy") navigator.clipboard.writeText(JSON.stringify(d, null, 2)).then(() => toast("Copied"), () => toast("Copy failed", true));
     if (a === "log") { S.lq = d.id; $("lq").value = S.lq; closeDrawer(); setTab("log"); }

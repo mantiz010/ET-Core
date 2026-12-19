@@ -6,7 +6,7 @@
 #include <WiFiUdp.h>
 #include <ETChaCha20Poly1305.h>
 
-#define ETCORE_LIBRARY_VERSION "0.4.7"
+#define ETCORE_LIBRARY_VERSION "0.4.8"
 #ifndef ETCORE_DEFAULT_PORT
 #define ETCORE_DEFAULT_PORT 5560
 #endif
@@ -61,6 +61,9 @@ public:
   // Call just before a planned restart (OTA, ESP.restart()): the hub shows the
   // device offline at once instead of when its lease runs out.
   void sendBye();
+  // Home Assistant's Restart button (encrypted boards only). On by default; call
+  // allowRemoteRestart(false) before begin() for a board that must never restart remotely.
+  void allowRemoteRestart(bool on);
 
   // UDP port (default ETCORE_DEFAULT_PORT, 5560); call before begin(). Must match
   // the port set in the Home Assistant integration.
@@ -150,6 +153,10 @@ private:
   bool _helloReqSeen = false;
   char _hubCh[33] = {0};  // last challenge from the hub, echoed in lease and hello
 
+  bool _remoteRestart = true;
+  bool _restartPending = false;
+  uint32_t _restartAtMs = 0;
+  void _restartNow();
   CommandHandler _cmdHandler = nullptr;
   SyncHandler _syncHandler = nullptr;
   HelloHandler _helloHandler = nullptr;

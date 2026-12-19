@@ -194,6 +194,30 @@ def _ws_remove(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
     connection.send_error(msg["id"], "not_found", "Unknown ET-Core device")
 
 
+@websocket_api.websocket_command({vol.Required("type"): "etcore/restart_device", vol.Required("dev_id"): str})
+@websocket_api.require_admin
+@callback
+def _ws_restart_device(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Ask a board to restart (library 0.4.8+, encrypted, says "restart" in its
+    hello features). The board acks, says bye and restarts; the restart history
+    records it as planned."""
+    dev_id = msg["dev_id"]
+    for hub in _hubs(hass).values():
+        info = hub.devices.get(dev_id)
+        if info is None:
+            continue
+        if not info.get("online"):
+            connection.send_error(msg["id"], "offline", "The board is offline")
+            return
+        if "restart" not in (info.get("features") or []):
+            connection.send_error(msg["id"], "unsupported", "This board's firmware cannot restart on request (needs ET-Core library 0.4.8 or newer)")
+            return
+        cmd_id = hub.send_command(dev_id, str(info.get("class") or ""), {"_sys": "restart"})
+        connection.send_result(msg["id"], {"sent": True, "cmd_id": cmd_id})
+        return
+    connection.send_error(msg["id"], "not_found", "Unknown ET-Core device")
+
+
 @websocket_api.websocket_command({
     vol.Required("type"): "etcore/setup_info",
     vol.Optional("entry_id"): str,
@@ -299,7 +323,7 @@ async def async_setup_panel(hass: HomeAssistant) -> None:
         hass.http.register_view(EtCoreDiagApiView)
         from .thread_ota_view import ThreadOTAView
         hass.http.register_view(ThreadOTAView)
-        for cmd in (_ws_diag, _ws_rename, _ws_remove, _ws_setup_info, _ws_set_health_profile, _ws_thread_bootstrap):
+        for cmd in (_ws_diag, _ws_rename, _ws_remove, _ws_restart_device, _ws_setup_info, _ws_set_health_profile, _ws_thread_bootstrap):
             websocket_api.async_register_command(hass, cmd)
         hass.data[f"{DOMAIN}_panel_loaded"] = True
 

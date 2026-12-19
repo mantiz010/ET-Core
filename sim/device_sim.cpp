@@ -142,6 +142,7 @@ int main(int argc, char** argv) {
   if (argc > 6) core.setLeaseTtl((uint16_t)atoi(argv[6]));
   if (getenv("ETCORE_SIM_HUB_SILENT_MS")) core.setHubSilentTimeout((uint32_t)atoi(getenv("ETCORE_SIM_HUB_SILENT_MS")));
   if (getenv("ETCORE_SIM_SETPORT")) core.setPort((uint16_t)atoi(getenv("ETCORE_SIM_SETPORT")));
+  if (getenv("ETCORE_SIM_NORESTART")) core.allowRemoteRestart(false);
   core.begin(id, g_class, id, "sim-1");
   core.onCommand(onCommand);
   core.onSync(publish);

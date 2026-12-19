@@ -157,6 +157,14 @@ void ETCore::_learnHub(IPAddress ip) {
 
 void ETCore::loop() {
   const uint32_t now = millis();
+  if (_restartPending) {
+    // Said bye already: send nothing more (a lease now would undo the bye).
+    if ((int32_t)(now - _restartAtMs) >= 0) {
+      _restartPending = false;
+      _restartNow();
+    }
+    return;
+  }
   if (_hubKnown && now - _lastHubRxMs >= _hubSilentMs) _hubKnown = false;  // ask again
   if (now - _lastLeaseMs >= _leaseIntervalMs) {
     sendLease();
@@ -215,7 +223,9 @@ void ETCore::loop() {
 // encrypted payload; without one, plain is the payload as sent.
 void ETCore::_runCmd(const char* cls, uint32_t seq, const char* n64, const char* c64,
                      const char* t64, JsonObject plain) {
-  if (_cmdHandler) {
+  // Encrypted boards always listen: the built-in restart command (see below)
+  // works even in a sketch with no command handler.
+  if (_cmdHandler || _cryptoEnabled) {
     // seq is bound into the encryption (see _aad), so it cannot be rewritten.
     if (seq == 0) return;
     // Old seq without encryption: nothing to authenticate, just drop it.
@@ -256,10 +266,30 @@ void ETCore::_runCmd(const char* cls, uint32_t seq, const char* n64, const char*
       }
     }
 
+    // Built-in restart from Home Assistant: only over encryption (anyone on the
+    // network could send a plain one), and only if the sketch allows it.
+    const char* sys = payload["_sys"] | "";
+    if (sys[0] && strcmp(sys, "restart") != 0) {
+      if (cmd_id[0]) sendAck(cmd_id, false);  // a system command this library does not know
+      return;
+    }
+    const bool restart = sys[0] != 0;
+    if (!restart && !_cmdHandler) return;
+
     snprintf(_curCmd, sizeof(_curCmd), "%s", cmd_id);
     _curAcked = false;
     _curOk = true;
-    _cmdHandler(cls, payload);
+    if (restart) {
+      _curOk = _cryptoEnabled && _remoteRestart;
+      sendAck(_curCmd, _curOk);
+      if (_curOk) {
+        sendBye();
+        _restartPending = true;
+        _restartAtMs = millis() + 300;  // let the ack and bye leave first
+      }
+    } else {
+      _cmdHandler(cls, payload);
+    }
     // The sketch may call sendAck(cmd_id, false) itself; otherwise ack as handled.
     if (_curCmd[0] && !_curAcked) sendAck(_curCmd, true);
     if (_curCmd[0]) {
@@ -534,6 +564,7 @@ void ETCore::sendHello() {
   if (_cryptoEnabled) {
     features.add("chacha20_poly1305");
     p["enc"] = "chacha20_poly1305";
+    if (_remoteRestart) features.add("restart");
   }
   if (_helloHandler) _helloHandler(p);
   _sendEnvelope("hello", p, true);
@@ -625,6 +656,21 @@ void ETCore::sendValue(float value, const char* unit) {
   p["value"] = value;
   if (unit && unit[0]) p["unit"] = unit;
   sendState(p);
+}
+
+void ETCore::allowRemoteRestart(bool on) { _remoteRestart = on; }
+
+// Real boards restart; the simulator (no ESP_PLATFORM) says so and exits, and the
+// test harness starts it again like a power-up.
+void ETCore::_restartNow() {
+#if defined(ESP_PLATFORM)
+  delay(50);
+  ESP.restart();
+#else
+  printf("RESTART\n");
+  fflush(stdout);
+  exit(0);
+#endif
 }
 
 void ETCore::sendBye() {
