@@ -81,7 +81,23 @@ class MemoryCounterStore:
         self.value = int(value)
 
 
-def make_hub(loop, psk: str | None = None, store=None, lan: bool = False, port: int | None = None):
+class MemoryRebootStore:
+    """Stands in for Home Assistant's Store for the restart history."""
+
+    def __init__(self):
+        self.data = None
+        self.saves = 0
+
+    async def async_load(self):
+        return self.data
+
+    async def async_save(self, data):
+        import copy
+        self.data = copy.deepcopy(data)
+        self.saves += 1
+
+
+def make_hub(loop, psk: str | None = None, store=None, lan: bool = False, port: int | None = None, reboot_store=None):
     """lan=True: talk on the real network (hardware tests) instead of loopback."""
     mod = load_hub_module()
 
@@ -131,7 +147,7 @@ def make_hub(loop, psk: str | None = None, store=None, lan: bool = False, port: 
     config = {"port": port}
     if psk:
         config["psk_hex"] = psk
-    hub = LoopbackHub(FakeHass(loop), config, counter_store=store)
+    hub = LoopbackHub(FakeHass(loop), config, counter_store=store, reboot_store=reboot_store)
     hub.rec = Recorder()
     hub.drop_rx, hub.drop_tx = {}, {}
     return hub

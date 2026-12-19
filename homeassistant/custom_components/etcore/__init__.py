@@ -32,7 +32,8 @@ class _CmdSeqStore:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Options (changed later in the UI) override what was entered at setup.
-    hub = EtCoreHub(hass, {**entry.data, **entry.options}, counter_store=_CmdSeqStore(hass, entry.entry_id))
+    hub = EtCoreHub(hass, {**entry.data, **entry.options}, counter_store=_CmdSeqStore(hass, entry.entry_id),
+                     reboot_store=Store(hass, 1, f"{DOMAIN}_restarts_{entry.entry_id}"))
     await hub.async_start()
     # Keep this preview isolated to opt-in IPv6 entries. A broken update-history
     # file disables uploading; it must never stop ordinary device traffic.

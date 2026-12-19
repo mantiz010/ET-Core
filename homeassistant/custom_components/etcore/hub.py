@@ -95,6 +95,7 @@ class EtCoreHub:
         hass: HomeAssistant,
         config: dict[str, Any] | None = None,
         counter_store: Any = None,
+        reboot_store: Any = None,
     ):
         self.hass = hass
         self._psk = self._parse_psk((config or {}).get(CONF_PSK_HEX))
@@ -130,6 +131,10 @@ class EtCoreHub:
         self._announce_seq = 0
         # Object with async_load() -> int and async_save(int); see __init__.py.
         self._counter_store = counter_store
+        # Restart history per board (reboots.py); saved by _reboot_saver when it changes.
+        from .reboots import RebootLog
+        self.reboots = RebootLog()
+        self._reboot_store = reboot_store
         self._seq_reserved = 0
         from .gateway_router import GatewayRouter
         self.children = GatewayRouter(self, self._deliver_message, time.monotonic)
@@ -180,6 +185,7 @@ class EtCoreHub:
         for child_id in self.children.forget_gateway(dev_id):
             for cb in list(self._removed_listeners):cb(child_id)
         self.firmware.pop(dev_id,None)
+        self.reboots.forget(dev_id)
         self._state_received_mono.pop(dev_id,None)
         self._last_command_result.pop(dev_id,None)
         self._devices.pop(dev_id)
@@ -202,6 +208,11 @@ class EtCoreHub:
             self._seq = int(await self._counter_store.async_load() or 0) & 0xFFFFFFFF
             self._seq_reserved = self._seq + CMD_SEQ_BLOCK
             await self._counter_store.async_save(self._seq_reserved)
+        if self._reboot_store is not None:
+            try:
+                self.reboots.restore(await self._reboot_store.async_load())
+            except Exception:  # a broken history file must never stop the hub
+                _LOGGER.exception("ET-Core restart history could not be read; starting a new one")
         loop = asyncio.get_running_loop()
         # Event-loop UDP (no executor thread blocked in recvfrom).
         self._transport, _ = await loop.create_datagram_endpoint(
@@ -220,6 +231,22 @@ class EtCoreHub:
                 raise
         self._tasks.append(self.hass.loop.create_task(self._lease_sweeper()))
         self._tasks.append(self.hass.loop.create_task(self._announcer()))
+        if self._reboot_store is not None:
+            self._tasks.append(self.hass.loop.create_task(self._reboot_saver()))
+
+    async def _reboot_saver(self) -> None:
+        while True:
+            await asyncio.sleep(60)
+            await self._save_reboots()
+
+    async def _save_reboots(self) -> None:
+        if self._reboot_store is None or not self.reboots.dirty:
+            return
+        try:
+            await self._reboot_store.async_save(self.reboots.export())
+        except Exception:
+            self.reboots.dirty = True
+            _LOGGER.exception("ET-Core restart history could not be saved")
 
     async def async_stop(self) -> None:
         if getattr(self, "thread_ota", None):
@@ -227,6 +254,7 @@ class EtCoreHub:
         for task in self._tasks:
             task.cancel()
         self._tasks.clear()
+        await self._save_reboots()
         for pend in self._pending.values():
             if pend["timer"]:
                 pend["timer"].cancel()
@@ -563,6 +591,11 @@ class EtCoreHub:
             dev["told_hub_at"] = now
             self._send_announce(ip, hello=want_hello, dev_id=dev_id, wake=payload.get("wake"))
         # With a PSK only authenticated packets get this far.
+        restart = self.reboots.observe(dev_id, msg.get("boot"), now, dev)
+        if restart is not None:
+            self._add_event({"dir": "hub", "type": "restarted", "id": dev_id,
+                             **{k: v for k, v in restart.items() if k != "ts"}})
+            self.hass.bus.async_fire("etcore_device_restarted", {"id": dev_id, **restart})
         dev["class"] = msg.get("class") or dev.get("class")
         dev["boot"] = msg.get("boot") or dev.get("boot")
         dev["last_addr"] = ip
@@ -604,6 +637,7 @@ class EtCoreHub:
             dev["lease_expires"] = now + dev["lease_ttl"]
             dev["rssi"] = payload.get("rssi")
             dev["uptime"] = payload.get("uptime")
+            dev["uptime_at"] = now
 
         if mtype in ("lease", "state", "hello"):
             # Any authenticated packet of the live session shows the device is up.
@@ -629,6 +663,7 @@ class EtCoreHub:
         # A planned restart (OTA, reboot): offline now, not when the lease runs out.
         # Only an authenticated bye of the current session with a rising seq gets here.
         if mtype == "bye":
+            dev["bye_at"] = now
             dev["lease_expires"] = now
             if was_online:
                 dev["online"] = False
@@ -815,6 +850,7 @@ class EtCoreHub:
             if tracker:=self.firmware.get(dev["id"]):
                 item["firmware_status"]={"version":tracker.current_version,"ota_ready":tracker.ota_ready,
                                          "phase":tracker.phase,"progress":tracker.progress,"failure_code":tracker.failure_code}
+            item["restarts"] = self.reboots.summary(dev["id"], now)
             item["changes_10min"] = sum(1 for t in dev.get("status_changes") or [] if now - t < 600)
             item.pop("status_changes", None)
             devices.append(item)

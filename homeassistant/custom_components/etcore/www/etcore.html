@@ -518,7 +518,7 @@
         <div class="panel-h"><h2>Per device</h2></div>
         <div class="tablewrap"><table>
           <thead><tr>
-            <th>Device</th><th>Status</th><th class="num">Signal</th><th class="num">Uptime</th>
+            <th>Device</th><th>Status</th><th class="num">Signal</th><th class="num">Uptime</th><th class="num">Restarts 24 h / all</th>
             <th class="num">Received</th><th class="num">Commands</th><th class="num">Failed</th>
             <th class="num">Avg / max ack</th><th class="num">Drops (10 min)</th><th>Library</th><th>Session</th><th class="num">Seq</th><th>Last error</th>
           </tr></thead>
@@ -638,6 +638,26 @@
     return `${Math.floor(sec / 86400)}d ${Math.floor(sec % 86400 / 3600)}h`;
   }
   const uptimeSec = (u) => typeof u === "number" && Number.isFinite(u) && u >= 0 ? u : null; // ET-Core lease uptime is seconds.
+  // Restart history (hub counts a new boot id as a restart; see reboots.py).
+  const restartsOf = (d) => d.restarts || { count: 0, last_24h: 0, unplanned_24h: 0, history: [] };
+  const RESTART_ALERT = 3; // unplanned restarts in 24 h before it is listed as a problem
+  function restartWhat(r) {
+    if (r.planned) return "Planned restart (it said goodbye first)";
+    if (r.while_ha_off) return "Restarted while Home Assistant was off";
+    return "Restarted without warning";
+  }
+  function restartNote(r) {
+    const bits = [];
+    if (r.ran_for != null) bits.push(`had been running ${dur(r.ran_for)}`);
+    if (r.silent_for != null && !r.planned) bits.push(`silent ${dur(r.silent_for)} before it came back`);
+    return bits.join(", ");
+  }
+  function restartCell(d) {
+    const r = restartsOf(d);
+    if (!r.count) return '<span class="muted">0</span>';
+    const hot = r.unplanned_24h >= RESTART_ALERT;
+    return `<span style="${hot ? "color:var(--warn)" : ""}" title="${r.count} since ${r.since ? new Date(r.since * 1000).toLocaleDateString() : "tracking started"}">${r.last_24h} <span class="muted">/ ${r.count}</span></span>`;
+  }
   function signal(rssi) {
     if (rssi == null || rssi === "") return { t: "—", level: 0, c: "", w: "" };
     const r = Number(rssi);
@@ -806,6 +826,9 @@
           fix: esc(deviceHealth(d).check), acts: ["open", "remove"] });
         continue;
       }
+      const rs = restartsOf(d);
+      if (rs.unplanned_24h >= RESTART_ALERT) out.push({ sev: "warn", ic: "alert", dev: d.id, t: `${n} keeps restarting`, d: `${rs.unplanned_24h} restarts without warning in the last 24 hours${rs.last && rs.last.ran_for != null ? `; the last time it had been running ${dur(rs.last.ran_for)}` : ""}.`,
+        fix: "<b>Likely:</b> a weak power supply (brown-out), a crash in the sketch, or a watchdog reset. Check the power supply first, then the sketch's serial log.", acts: ["open", "log"] });
       if ((d.changes_10min || 0) >= 4) out.push({ sev: "warn", dev: d.id, t: `${n}: recent availability changes`, d: `${d.changes_10min} online/offline changes in the last 10 minutes. Restarts and maintenance can also cause these transitions.`, fix: esc(deviceHealth(d).check), acts: ["open"] });
       if (deviceHealth(d).signal_valid && s.level === 1) out.push({ sev: "warn", dev: d.id, t: `${n} has a very weak signal`, d: `${s.t}. Commands may be slow or lost.`, fix: "<b>Fix:</b> move it or the access point closer, or add an access point nearby.", acts: ["open"] });
       if (st.failed) out.push({ sev: "warn", dev: d.id, t: `${n}: ${st.failed} command${st.failed === 1 ? " was" : "s were"} not acknowledged`, d: `Out of ${st.cmds} sent since Home Assistant started.`, fix: "<b>Likely:</b> the device was busy, rebooting or briefly out of range. If it keeps happening check its signal.", acts: ["open", "log"] });
@@ -1409,6 +1432,7 @@
     ["ip", "IP address", (a, b) => String(a.last_addr || "").localeCompare(String(b.last_addr || ""), undefined, { numeric: true })],
     ["signal", "Signal", (a, b) => (a.rssi ?? -999) - (b.rssi ?? -999), "num"],
     ["uptime", "Uptime", (a, b) => (uptimeSec(a.uptime) ?? 0) - (uptimeSec(b.uptime) ?? 0), "num"],
+    ["restarts", "Restarts 24 h / all", (a, b) => (restartsOf(a).last_24h - restartsOf(b).last_24h) || (restartsOf(a).count - restartsOf(b).count), "num hide-sm"],
     ["ack", "Response", (a, b) => ((a.stats || {}).ack_ms_avg ?? 1e9) - ((b.stats || {}).ack_ms_avg ?? 1e9), "num hide-sm"],
     ["fw", "Firmware", (a, b) => String(a.fw || "").localeCompare(String(b.fw || "")), "hide-sm"],
     ["ctl", "", null],
@@ -1418,7 +1442,7 @@
     const c = COLS.find(x => x[0] === col) || COLS[0];
     list.sort((a, b) => dir * c[2](a, b) || nameKey(a).localeCompare(nameKey(b)));
     $("thead").innerHTML = COLS.map(([k, label, f, cls]) => `<th class="${f ? "sortable" : ""} ${cls || ""}" data-sort="${f ? k : ""}">${label}${k === col ? `<span class="arrow">${dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("");
-    const sig = list.map(d => [d.id, d.online, devName(d), d.rssi, deviceHealth(d).kind, deviceHealth(d).source, Math.round((uptimeSec(d.uptime) || 0) / 10), (d.stats || {}).ack_ms_avg, d.last_addr, cardKey(d)].join(",")).join("|");
+    const sig = list.map(d => [d.id, d.online, devName(d), d.rssi, deviceHealth(d).kind, deviceHealth(d).source, Math.round((uptimeSec(d.uptime) || 0) / 10), (d.stats || {}).ack_ms_avg, d.last_addr, cardKey(d), restartsOf(d).count, restartsOf(d).last_24h].join(",")).join("|");
     if (sig !== renderTable.sig) {
       renderTable.sig = sig;
       $("tbody").innerHTML = list.map(d => {
@@ -1432,6 +1456,7 @@
           <td data-act="open" class="mono">${esc(d.last_addr || "—")}</td>
           <td data-act="open" class="num">${d.online ? `${bars(s)} ${esc(s.t)}` : "—"}</td>
           <td data-act="open" class="num">${d.online ? dur(uptimeSec(d.uptime)) : `${dur(d.age)} ago`}</td>
+          <td data-act="open" class="num hide-sm">${restartCell(d)}</td>
           <td data-act="open" class="num hide-sm">${ms((d.stats || {}).ack_ms_avg)}</td>
           <td data-act="open" class="hide-sm mono">${esc(d.fw || "")}</td>
           <td>${ctl.length ? `<button class="toggle" data-eid="${esc(ctl[0].entity_id)}" data-act="toggle" aria-label="Toggle"></button>${ctl.length > 1 ? ` <span class="muted">+${ctl.length - 1}</span>` : ""}`
@@ -1690,6 +1715,7 @@ const char* ETCORE_TEST_KEY = "${key}";
     const p = e.payload || {};
     if (e.type === "status") return `${e.status}${e.reason ? " (" + e.reason + ")" : ""}`;
     if (e.type === "removed") return "removed in Home Assistant";
+    if (e.type === "restarted") return `${restartWhat(e).toLowerCase()}${restartNote(e) ? "; " + restartNote(e) : ""}`;
     if (e.type === "cmd_failed") return `command ${e.cmd_id} got no ack after ${e.tries} tries`;
     if (e.type === "command") return JSON.stringify(p);
     if (e.type === "ack") return `cmd ${p.cmd_id ?? "?"} ${p.ok === false ? "REFUSED " + (p.err || "") : "ok"}`;
@@ -1857,6 +1883,7 @@ const char* ETCORE_TEST_KEY = "${key}";
         <td><span class="pill ${d.online ? "online" : "offline"}">${esc(sleepLabel(d))}</span></td>
         <td class="num">${d.online ? `${bars(sg)} ${esc(sg.t)}` : "—"}</td>
         <td class="num">${d.online ? dur(uptimeSec(d.uptime)) : "—"}</td>
+        <td class="num">${restartCell(d)}</td>
         <td class="num">${s.rx || 0}</td><td class="num">${s.cmds || 0}</td>
         <td class="num" style="${s.failed ? "color:var(--bad)" : ""}">${s.failed || 0}</td>
         <td class="num">${s.acked ? `${ms(s.ack_ms_avg)} / ${ms(s.ack_ms_max)}` : "—"}</td>
@@ -1866,7 +1893,7 @@ const char* ETCORE_TEST_KEY = "${key}";
         <td class="num mono">${esc(d.rx_seq ?? "")}</td>
         <td style="${err ? "color:var(--bad)" : ""}">${esc(err)}</td>
       </tr>`;
-    }).join("") || `<tr><td colspan="13" class="empty">No devices yet.</td></tr>`;
+    }).join("") || `<tr><td colspan="14" class="empty">No devices yet.</td></tr>`;
   }
   $("firmware-cards").addEventListener("click", (ev) => { const a = ev.target.closest("[data-open]"); if (a) { ev.preventDefault(); openDrawer(a.dataset.open); } });
   $("devrows").addEventListener("click", (ev) => { const a = ev.target.closest("[data-open]"); if (a) { ev.preventDefault(); openDrawer(a.dataset.open); } });
@@ -1913,6 +1940,15 @@ const char* ETCORE_TEST_KEY = "${key}";
     return `<div class="panel"><div class="panel-h"><h2>Update history</h2></div><div class="kv">${rows.join("") || "No recorded Thread updates yet."}</div></div>`;
   }
 
+  function restartHistory(d) {
+    const r = restartsOf(d);
+    const since = r.since ? `Counted since ${new Date(r.since * 1000).toLocaleDateString()}.` : "";
+    const rows = (r.history || []).slice(0, 10).map(h => `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
+        <div><strong style="${h.planned ? "" : "color:var(--warn)"}">${esc(restartWhat(h))}</strong> · ${esc(new Date(h.ts * 1000).toLocaleString())}</div>
+        ${restartNote(h) ? `<div class="muted">${esc(restartNote(h))}</div>` : ""}</div>`).join("");
+    return `<div class="panel"><div class="panel-h"><h2>Restart history</h2><span class="muted">${r.count} in all</span></div><div class="kv" style="display:block;padding:0 16px 8px">${rows || `<div class="muted">No restarts recorded. ${esc(since)}</div>`}${rows && since ? `<div class="muted" style="padding-top:8px">${esc(since)}${r.count > 10 ? " Showing the last 10." : ""}</div>` : ""}</div></div>`;
+  }
+
   function renderDrawer(force) {
     if (childSelection) { renderChildDrawer(force); return; }
     const d = S.byId[S.drawer];
@@ -1935,6 +1971,7 @@ const char* ETCORE_TEST_KEY = "${key}";
       ["IP address", d.last_addr || "—"],
       ["Signal", sg.w ? `${sg.t} (${sg.w})` : sg.t],
       ["Uptime", d.online ? dur(uptimeSec(d.uptime)) : "—"],
+      ["Restarts", restartsOf(d).count ? `${restartsOf(d).last_24h} in the last 24 hours, ${restartsOf(d).count} in all` : "None recorded"],
       ["Firmware", (d.firmware_status || {}).version || d.fw || "—"],
       ["Health", String(d.health_reason || (d.online ? "online" : "transport_offline")).replaceAll("_", " ")],
       ["OTA readiness", firmwareEvidence(d).ota],
@@ -1969,6 +2006,7 @@ const char* ETCORE_TEST_KEY = "${key}";
       ${d.last_error ? `<div class="panel"><div class="panel-h"><h2 style="color:var(--bad)">Last error from the device</h2></div><div class="kv">${kvRows([[d.last_error.code, tm(d.last_error.ts), d.last_error.message]])}</div></div>` : ""}
       ${gatewayProfile(d) ? gatewayChildrenSection(d) : ""}
       ${updateHistory(d)}
+      ${restartHistory(d)}
       <div id="d-ctl-slot"></div>
       <div class="panel"><div class="panel-h"><h2>Details</h2></div><div class="kv">${kvRows(info)}</div></div>
       <div><h3>Last state</h3><pre>${esc(JSON.stringify(d.state || {}, null, 2))}</pre></div>
