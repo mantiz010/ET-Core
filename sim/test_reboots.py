@@ -36,6 +36,16 @@ class RebootLogRules(unittest.TestCase):
         self.assertEqual((s["count"], s["last_24h"], s["unplanned_24h"]), (2, 2, 1))
         self.assertEqual(s["history"][0]["ts"], 200.0)  # newest first
 
+    def test_boot_loop_after_a_planned_restart_is_not_planned(self):
+        log = RebootLog()
+        dev = {"last_seen": 100.0}
+        log.observe("a", "b1", 100.0, dev)
+        dev["bye_at"] = 101.0
+        self.assertTrue(log.observe("a", "b2", 104.0, dev)["planned"])
+        dev.pop("bye_at")  # the hub clears it once used
+        dev["last_seen"] = 105.0
+        self.assertNotIn("planned", log.observe("a", "b3", 114.0, dev))
+
     def test_restart_while_ha_was_off(self):
         log = RebootLog()
         log.observe("a", "b1", 100.0, {})
@@ -110,6 +120,10 @@ class RebootsOnTheWire(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ran_for", last)
         ev = [e for _, n, e in hub.hass.bus.events if n == "etcore_device_restarted"]
         self.assertEqual(len(ev), 1)
+        # saved within a few seconds (not only by the 60 s timer or on a clean stop),
+        # although leases keep arriving every 0.5 s
+        self.assertTrue(await wait_for(lambda: (self.rb_store.data or {}).get("rbA", {}).get("count") == 1, 7),
+                        "restart not saved soon: a power cut now would lose it")
 
         # Home Assistant restarts: the board says hello again with the same boot id.
         await hub.async_stop()
@@ -163,6 +177,13 @@ class RebootsOnTheWire(unittest.IsolatedAsyncioTestCase):
         self.device("rbC", ip)                     # power-up after the restart
         self.assertTrue(await wait_for(lambda: self.count(hub, "rbC") == 1, 8), "restart not counted")
         self.assertTrue(hub.reboots.summary("rbC", time.time())["last"].get("planned"))
+        # new firmware crash-loops right after: that is NOT explained by the earlier bye
+        await asyncio.sleep(1.0)
+        self.devices[-1].kill()
+        await asyncio.sleep(0.3)
+        self.device("rbC", ip)
+        self.assertTrue(await wait_for(lambda: self.count(hub, "rbC") == 2, 8), "crash after planned restart not counted")
+        self.assertNotIn("planned", hub.reboots.summary("rbC", time.time())["last"])
 
     async def test_board_can_refuse_remote_restart(self):
         hub = await self.hub()

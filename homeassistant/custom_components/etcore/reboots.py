@@ -23,6 +23,7 @@ class RebootLog:
     def __init__(self) -> None:
         self.data: dict[str, dict[str, Any]] = {}
         self.dirty = False
+        self.changes = 0  # bumped on every change; the hub asks for a save when it moves
 
     def restore(self, saved: Any) -> None:
         self.data = {}
@@ -50,12 +51,14 @@ class RebootLog:
         if rec is None:
             self.data[dev_id] = {"boot": boot, "count": 0, "since": now, "history": []}
             self.dirty = True
+            self.changes += 1
             return None
         if rec.get("boot") == boot:
             return None
         if rec.get("boot") is None:
             rec["boot"] = boot
             self.dirty = True
+            self.changes += 1
             return None
         last_seen = dev.get("last_seen")
         bye_at = dev.get("bye_at")
@@ -75,11 +78,13 @@ class RebootLog:
         rec["count"] = int(rec.get("count") or 0) + 1
         rec["history"] = (rec.get("history") or [])[-(KEEP - 1):] + [entry]
         self.dirty = True
+        self.changes += 1
         return entry
 
     def forget(self, dev_id: str) -> None:
         if self.data.pop(dev_id, None) is not None:
             self.dirty = True
+            self.changes += 1
 
     def summary(self, dev_id: str, now: float) -> dict[str, Any]:
         rec = self.data.get(dev_id) or {}

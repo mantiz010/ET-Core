@@ -591,8 +591,16 @@ class EtCoreHub:
             dev["told_hub_at"] = now
             self._send_announce(ip, hello=want_hello, dev_id=dev_id, wake=payload.get("wake"))
         # With a PSK only authenticated packets get this far.
+        changes = self.reboots.changes
         restart = self.reboots.observe(dev_id, msg.get("boot"), now, dev)
+        # Only on the packet that changed the log: HA's delayed save is a debounce,
+        # so asking again on every following lease would push the write back forever.
+        if self.reboots.changes != changes and self._reboot_store is not None and hasattr(self._reboot_store, "async_delay_save"):
+            # Rare (a restart or a new board), so save soon rather than wait for the
+            # 60 s timer: a restart missed by an HA restart would be counted twice.
+            self._reboot_store.async_delay_save(self.reboots.export, 5)
         if restart is not None:
+            dev.pop("bye_at", None)  # one bye explains one restart, not a boot loop after it
             self._add_event({"dir": "hub", "type": "restarted", "id": dev_id,
                              **{k: v for k, v in restart.items() if k != "ts"}})
             self.hass.bus.async_fire("etcore_device_restarted", {"id": dev_id, **restart})

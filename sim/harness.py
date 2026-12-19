@@ -96,6 +96,19 @@ class MemoryRebootStore:
         self.data = copy.deepcopy(data)
         self.saves += 1
 
+    def async_delay_save(self, data_func, delay=0):
+        # Like Home Assistant: a debounce. Every call pushes the write back by
+        # `delay`, so a caller asking on every packet never gets a write.
+        import asyncio, copy
+        loop = asyncio.get_running_loop()
+        if getattr(self, "_timer", None):
+            self._timer.cancel()
+        def write():
+            self._timer = None
+            self.data = copy.deepcopy(data_func())
+            self.saves += 1
+        self._timer = loop.call_later(delay, write)
+
 
 def make_hub(loop, psk: str | None = None, store=None, lan: bool = False, port: int | None = None, reboot_store=None):
     """lan=True: talk on the real network (hardware tests) instead of loopback."""
