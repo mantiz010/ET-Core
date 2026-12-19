@@ -14,6 +14,13 @@ from .hub import EtCoreHub
 # enums stand for, so this works across HA versions (ET-Bus's
 # CONCENTRATION_PARTS_PER_MILLION is deprecated in 2026.10).
 _KNOWN: dict[str, tuple[str, SensorDeviceClass | None, str | None]] = {
+    "strikes_total": ("Strike total", None, "events"),
+    "storm_distance_km": ("Storm distance", SensorDeviceClass.DISTANCE, "km"),
+    "storm_distance_status": ("Storm distance status", None, None),
+    "lightning_energy": ("Lightning energy raw", None, None),
+    "noise_count": ("Noise count", None, "events"),
+    "disturber_count": ("Disturber count", None, "events"),
+    "wifi_rssi": ("Wi-Fi signal", SensorDeviceClass.SIGNAL_STRENGTH, "dBm"),
     "wind_gust": ("Wind gust", None, "m/s"),
     "wind_speed": ("Wind speed", None, "m/s"),
     "wind_direction": ("Wind direction", None, "°"),
@@ -41,7 +48,7 @@ _KNOWN: dict[str, tuple[str, SensorDeviceClass | None, str | None]] = {
 # Other spellings devices use (ET-Bus normalises "temperature" to "temp").
 _ALIASES = {"temperature": "temp", "rh": "humidity", "pm2_5": "pm25", "illuminance": "lux"}
 # Payload fields that are not readings.
-_SKIP = {"unit", "name", "fw", "lib", "features"}
+_SKIP = {"unit", "name", "fw", "lib", "features", "lightning_detected"}
 
 
 def _metric(key: str) -> str:
@@ -53,6 +60,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     """sensor.* devices, ET-Bus payloads: {"value": 21.5, "unit": "°C"} (metric from the
     class, e.g. sensor.temperature) or several readings {"co2": 600, "temp": 21.5}."""
     hub: EtCoreHub = hass.data[DOMAIN][entry.entry_id]
+    from .bridge import setup_bridge_platform
+    setup_bridge_platform(hass, entry, hub, async_add_entities, 'sensor')
     from .hydro_bucket import setup_bucket_sensors
     setup_bucket_sensors(hass, entry, hub, async_add_entities)
     entities: dict[tuple[str, str], EtCoreSensor] = {}
@@ -79,7 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
         new = []
         for metric, value in readings.items():
-            if value is None or not isinstance(value, (int, float, str, bool)):
+            if value is not None and not isinstance(value, (int, float, str, bool)):
                 continue
             key = (dev_id, metric)
             if key not in entities:
@@ -141,7 +150,7 @@ class EtCoreSensor(SensorEntity):
         # Numbers are measurements (history graphs, statistics); text is not.
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             # An energy meter only counts up; HA's Energy dashboard needs that.
-            self._attr_state_class = (SensorStateClass.TOTAL_INCREASING if self._metric == "energy"
+            self._attr_state_class = (SensorStateClass.TOTAL_INCREASING if self._metric in {"energy", "strikes_total", "noise_count", "disturber_count"}
                                       else SensorStateClass.MEASUREMENT)
         if self.hass is not None:  # not yet added: HA writes it when it is
             self.async_write_ha_state()
