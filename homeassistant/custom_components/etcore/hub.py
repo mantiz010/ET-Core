@@ -37,7 +37,8 @@ CMD_SEQ_BLOCK = 1000
 
 # Commands are resent if no ack arrives in time (spec: 300 ms, 2 retries).
 ACK_TIMEOUT = 0.3
-# Thread OTA may require fragmentation; bounded retries settle inside the 8s OTA wait.
+# Thread fragmentation can exceed the normal command retry horizon.
+# Three attempts at 1.5s still settle before the OTA coordinator's 8s deadline.
 THREAD_OTA_ACK_TIMEOUT = 1.5
 CMD_RETRIES = 2
 
@@ -108,6 +109,7 @@ class EtCoreHub:
         self._hub_session = os.urandom(7)
         self._ch_secret = os.urandom(32)  # per hub run: old runs' challenges are void
         self._transport: asyncio.DatagramTransport | None = None
+        # Experimental, opt-in IPv6 unicast. Thread discovery is a separate layer.
         self._transport6: asyncio.DatagramTransport | None = None
         self._enable_ipv6 = bool((config or {}).get("enable_ipv6", False))
         self._ipv6_bind = str((config or {}).get("ipv6_bind", "::"))
@@ -222,7 +224,9 @@ class EtCoreHub:
             sock6 = None
             try:
                 sock6 = self._build_ipv6_socket()
-                self._transport6, _ = await loop.create_datagram_endpoint(lambda: _HubProtocol(self), sock=sock6)
+                self._transport6, _ = await loop.create_datagram_endpoint(
+                    lambda: _HubProtocol(self), sock=sock6
+                )
             except Exception:
                 if sock6 is not None:
                     sock6.close()
@@ -270,6 +274,7 @@ class EtCoreHub:
     def _build_ipv6_socket(self) -> socket.socket:
         sock = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
         try:
+            # Separate families avoid IPv4-mapped source addresses and key ambiguity.
             sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
             sock.bind((self._ipv6_bind, self._port))
             sock.setblocking(False)

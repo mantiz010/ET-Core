@@ -1,4 +1,6 @@
 <p align="center">
+
+> **OTA development preview:** SDK **0.4.9-alpha.3**. The deployed serial OTA timing repair passed a complete C6 update and postboot checks, preserving 232 entity IDs. The 288-byte/two-chunk experiment failed before activation; serial remains the default. See [measured results and limits](THREAD-OTA-SPEED-PREVIEW.md), [accepted OTA evidence](THREAD-OTA-PREVIEW.md) and [Thread transport](THREAD-TRANSPORT-PREVIEW.md).
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/electronicstech-logo-dark.png">
     <img src="docs/img/electronicstech-logo.png" alt="ElectronicsTech" width="420">
@@ -47,7 +49,7 @@ flowchart LR
 
 The encrypted ET-Core link runs between the ESP32 and Home Assistant. Downstream radio protocols and physical routing belong to the gateway firmware. ET-Core does not turn radio nodes into individual Wi-Fi clients.
 
-Direct Wi-Fi devices are best suited to powered installations. Sleeping battery nodes need a gateway or a design that explicitly handles their reporting intervals. Wi-Fi recovery, sensor validation and safe output behaviour remain responsibilities of the device firmware.
+Direct Wi-Fi devices are best suited to powered installations. Battery nodes that deep-sleep can report directly with `setSleepInterval()` / `sleepFor()` (examples `SleepySoilMoisture`, `SleepyDoorContact`; simulator-verified, not yet measured on hardware); commands are not held for a sleeping node. Wi-Fi recovery, sensor validation and safe output behaviour remain responsibilities of the device firmware.
 
 ## Get started
 
@@ -198,3 +200,25 @@ WROVER OTA while retaining HTTP/HTTPS audio streaming. See the
 [media-player contract and acceptance gates](docs/media-player.md) and the
 [staged MQTT replacement roadmap](docs/mqtt-replacement-roadmap.md). A successful
 compile or simulator run is not a completed hardware migration.
+
+### Device-aware health profiles (development branch)
+
+Open a device in the ET-Core panel and choose **Device type** to review its health
+profile. Administrators can choose Automatic, Wired service, Wired device, Wi-Fi
+device, Sleep-capable sensor, or Unknown connection. Settings persist in Home
+Assistant and are scoped to the selected ET-Core connection and device ID.
+
+Automatic classification uses a reported sleep schedule, explicit device metadata,
+or a valid negative RSSI reading (labelled as an inference). Zero, missing and
+invalid RSSI values are not treated as excellent Wi-Fi or proof of Ethernet.
+Unidentified devices stay unknown. A manual profile can correct incomplete legacy
+metadata without reflashing a device.
+
+Profiles tailor diagnostic guidance and connection displays; they do **not** change
+entity IDs, controls, heartbeat deadlines, encryption or availability. Sleep is
+shown only when the device actually reports sleep intent. Selecting a sleep-capable
+profile alone does not hide an offline device or invent a wake schedule.
+
+Future devices may advertise `transport: "wifi"` or `transport: "ethernet"` and
+`device_kind: "service"` in their authenticated hello payload. The panel shows
+whether a profile was configured, reported, inferred from signal, or is unknown.
