@@ -13,6 +13,11 @@ integration in use was a hand-merged copy that matched none of them.
 - **Battery / deep sleep** (preview): `setSleepInterval()`, `sleepFor()`,
   `waitForHub()`. The session survives deep sleep in RTC memory, and the wake is
   confirmed with a fresh token. Examples SleepySoilMoisture and SleepyDoorContact.
+- **Held commands for sleeping devices** (new in 0.5.0): Home Assistant keeps a
+  command for a battery device that is asleep and sends it when the device next
+  wakes. The wake answer says how many are coming, and the device stays awake for
+  them. Up to 8 per device, 24 h at most; otherwise the command fails with a reason.
+  The panel shows how many are waiting.
 - **Thread transport** (preview): encrypted OpenThread adapter (`ETCoreThread.h`)
   for ESP32-C6/H2, plus encrypted Thread OTA receiver.
 - **OTA metadata** helper (`ETCoreOTAInfo.h`) for the WiFi OTA dashboard.

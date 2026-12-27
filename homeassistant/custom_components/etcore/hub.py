@@ -41,6 +41,11 @@ ACK_TIMEOUT = 0.3
 # Three attempts at 1.5s still settle before the OTA coordinator's 8s deadline.
 THREAD_OTA_ACK_TIMEOUT = 1.5
 CMD_RETRIES = 2
+# Battery devices: a command for one that is asleep waits here until it wakes.
+HELD_MAX = 8                  # per device; the oldest is dropped (and fails) past this
+HELD_MAX_AGE = 24 * 3600      # seconds; an older held command fails instead
+HELD_MAX_WAKES = 3            # wakes a held command may be offered on before it fails
+AWAKE_WINDOW = 1.0            # a sleeper last heard longer ago than this is asleep
 
 # A misconfigured device repeats the same failure with every packet; log it once
 # per device per window and report how many were held back.
@@ -128,6 +133,9 @@ class EtCoreHub:
         self._nohub_count = 0
         self._warned: dict[str, tuple[float, int]] = {}
         self._pending: dict[str, dict[str, Any]] = {}
+        self._held: dict[str, list[dict[str, Any]]] = {}  # dev_id -> commands waiting for a wake
+        self.held_max_age = HELD_MAX_AGE
+        self.held_flush_delay = 0.0  # tests: a slow HA between the wake answer and the commands
         self._cmd_fail_count = 0
         self._seq = 0
         self._announce_seq = 0
@@ -188,6 +196,7 @@ class EtCoreHub:
             for cb in list(self._removed_listeners):cb(child_id)
         self.firmware.pop(dev_id,None)
         self.reboots.forget(dev_id)
+        self._held.pop(dev_id, None)
         self._state_received_mono.pop(dev_id,None)
         self._last_command_result.pop(dev_id,None)
         self._devices.pop(dev_id)
@@ -594,7 +603,9 @@ class EtCoreHub:
             self._nohub_count += 1
         if (mtype == "hello" and now - told >= 1.0) or not told or lost or (want_hello and now - told >= 10.0):
             dev["told_hub_at"] = now
-            self._send_announce(ip, hello=want_hello, dev_id=dev_id, wake=payload.get("wake"))
+            self._expire_held(dev_id)
+            held = len(self._held.get(dev_id) or ()) if not payload.get("sleeping_for") else 0
+            self._send_announce(ip, hello=want_hello, dev_id=dev_id, wake=payload.get("wake"), held=held)
         # With a PSK only authenticated packets get this far.
         changes = self.reboots.changes
         restart = self.reboots.observe(dev_id, msg.get("boot"), now, dev)
@@ -651,6 +662,13 @@ class EtCoreHub:
             dev["rssi"] = payload.get("rssi")
             dev["uptime"] = payload.get("uptime")
             dev["uptime_at"] = now
+
+        if mtype in ("lease", "state", "hello") and self._held.get(dev_id) and not self._is_asleep(dev):
+            # A battery device just woke: send what was waiting for it.
+            if self.held_flush_delay:
+                self.hass.loop.call_later(self.held_flush_delay, self._flush_held, dev_id)
+            else:
+                self._flush_held(dev_id)
 
         if mtype in ("lease", "state", "hello"):
             # Any authenticated packet of the live session shows the device is up.
@@ -723,7 +741,8 @@ class EtCoreHub:
         return ip
 
     def _send_announce(self, target: str, *, hello: bool, dev_id: str | None = None,
-                       ds: str | None = None, ch: str | None = None, wake: Any = None) -> None:
+                       ds: str | None = None, ch: str | None = None, wake: Any = None,
+                       held: int = 0) -> None:
         """Multicast (dev_id None, site key) or unicast to one device (its key).
 
         With a PSK the payload is encrypted and carries the hub's own address, so
@@ -739,6 +758,8 @@ class EtCoreHub:
             payload: dict[str, Any] = {"hello": hello, "hub": self._source_ip(target)}
             if dev_id and isinstance(wake, str) and len(wake) == 16 and all(c in "0123456789abcdef" for c in wake):
                 payload["wake"] = wake
+            if dev_id and held:
+                payload["held"] = held  # commands follow: a battery device stays awake for them
             key = self._key_for(dev_id) if dev_id else self._site_key
             if key and ChaCha20Poly1305 is not None:
                 if dev_id:
@@ -838,6 +859,7 @@ class EtCoreHub:
             item["age"] = round(now - float(dev.get("last_seen") or now), 3)
             item["expires_in"] = round(float(dev.get("lease_expires") or now) - now, 3)
             item["sleep_interval"] = int(dev.get("sleep_interval") or 0)
+            item["held_commands"] = self.held_count(str(dev.get("id") or ""))
             sleep_until = dev.get("sleep_until")
             item["next_report_in"] = round(float(sleep_until) - now, 3) if sleep_until else None
             if not dev.get("online"):
@@ -886,6 +908,7 @@ class EtCoreHub:
             "hub_searches_answered": self._nohub_count,
             "commands_failed": self._cmd_fail_count,
             "commands_pending": len(self._pending),
+            "commands_held": sum(len(q) for q in self._held.values()),
             "devices": devices,
             "events": (list(reversed(self._events[-50:])) if since is None
                        else [e for e in self._events if e["n"] > since]),
@@ -920,6 +943,12 @@ class EtCoreHub:
         if not (self._devices.get(dev_id) or {}).get("last_addr"):
             return
         cmd_id = str(self._next_seq())
+        if self._is_asleep(self._devices[dev_id]):
+            self._devices[dev_id].setdefault("stats", _new_stats())["cmds"] += 1
+            self._add_event({"dir": "tx", "type": "command", "id": dev_id, "class": dev_class,
+                             "cmd_id": cmd_id, "held": True, "payload": _event_payload(dev_class, payload)})
+            self._hold(dev_id, dev_class, dict(payload, cmd_id=cmd_id), cmd_id, time.monotonic(), 0)
+            return cmd_id
         self._pending[cmd_id] = {
             "dev_id": dev_id,
             "class": dev_class,
@@ -937,6 +966,67 @@ class EtCoreHub:
                          "cmd_id": cmd_id, "payload": _event_payload(dev_class, payload)})
         self._transmit(cmd_id, first=True)
         return cmd_id
+
+    def _is_asleep(self, dev: dict[str, Any]) -> bool:
+        """A battery device that said it is sleeping, or has not been heard for a moment."""
+        if not dev.get("sleep_interval"):
+            return False
+        if dev.get("sleep_until"):
+            return True
+        return time.time() - float(dev.get("last_seen") or 0) > AWAKE_WINDOW
+
+    def held_count(self, dev_id: str) -> int:
+        return len(self._held.get(dev_id) or ())
+
+    def _hold(self, dev_id: str, dev_class: str, payload: dict[str, Any], cmd_id: str,
+              t0: float, wakes: int) -> None:
+        queue = self._held.setdefault(dev_id, [])
+        queue.append({"class": dev_class, "payload": payload, "cmd_id": cmd_id,
+                      "t0": t0, "held_at": time.monotonic(), "wakes": wakes})
+        self._add_event({"dir": "hub", "type": "cmd_held", "id": dev_id, "class": dev_class,
+                         "cmd_id": cmd_id, "waiting": len(queue)})
+        while len(queue) > HELD_MAX:
+            self._fail_held(dev_id, queue.pop(0), "held_queue_full")
+
+    def _expire_held(self, dev_id: str) -> None:
+        queue = self._held.get(dev_id)
+        if not queue:
+            return
+        now = time.monotonic()
+        keep = []
+        for item in queue:
+            if now - item["held_at"] > self.held_max_age:
+                self._fail_held(dev_id, item, "held_expired")
+            else:
+                keep.append(item)
+        if keep:
+            self._held[dev_id] = keep
+        else:
+            self._held.pop(dev_id, None)
+
+    def _fail_held(self, dev_id: str, item: dict[str, Any], reason: str) -> None:
+        self._cmd_fail_count += 1
+        self._record_command_result(dev_id, item["t0"], False)
+        (self._devices.get(dev_id) or {}).setdefault("stats", _new_stats())["failed"] += 1
+        self._add_event({"dir": "hub", "type": "cmd_failed", "id": dev_id, "class": item["class"],
+                         "cmd_id": item["cmd_id"], "reason": reason})
+        self.hass.bus.async_fire("etcore_command_failed", {
+            "id": dev_id, "class": item["class"], "cmd_id": item["cmd_id"], "reason": reason,
+            "payload": _event_payload(item["class"], {k: v for k, v in item["payload"].items() if k != "cmd_id"}),
+        })
+
+    def _flush_held(self, dev_id: str) -> None:
+        """Send a woken device its held commands, oldest first, with their cmd_ids."""
+        self._expire_held(dev_id)
+        queue = self._held.pop(dev_id, None) or []
+        for item in queue:
+            cmd_id = item["cmd_id"]
+            self._pending[cmd_id] = {
+                "dev_id": dev_id, "class": item["class"], "payload": item["payload"],
+                "tries": 0, "timer": None, "t0": item["t0"], "ack_timeout": ACK_TIMEOUT,
+                "wakes": item["wakes"] + 1,
+            }
+            self._transmit(cmd_id)  # a fresh seq: others may have been used since it was held
 
     def _transmit(self, cmd_id: str, first: bool = False) -> None:
         pend = self._pending.get(cmd_id)
@@ -966,6 +1056,11 @@ class EtCoreHub:
             self._transmit(cmd_id)
             return
         self._pending.pop(cmd_id, None)
+        dev = self._devices.get(pend["dev_id"]) or {}
+        if dev.get("sleep_interval") and pend.get("wakes", 0) < HELD_MAX_WAKES:
+            # It fell asleep before acking: wait for the next wake instead of failing.
+            self._hold(pend["dev_id"], pend["class"], pend["payload"], cmd_id, pend["t0"], pend.get("wakes", 0))
+            return
         self._cmd_fail_count += 1
         self._record_command_result(pend["dev_id"],pend["t0"],False)
         (self._devices.get(pend["dev_id"]) or {}).setdefault("stats", _new_stats())["failed"] += 1

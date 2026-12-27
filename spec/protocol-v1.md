@@ -265,8 +265,17 @@ needed on the hub.
   Awake leases set this to zero. The transmit sequence is saved after this lease.
   The hub derives the expected next report from the receipt time and this duration.
   Report due is advisory; only the normal lease expiry makes the device offline.
-- Commands are not held for a sleeping device yet: one sent while it sleeps times
-  out. Wake confirmation does not acknowledge durable storage of each reading.
+- Held commands (SDK and hub 0.5.0): a command for a device that is asleep (its
+  last lease carried `sleeping_for`, or it has not been heard for 1 s) is not sent.
+  The hub keeps it, at most 8 per device for at most 24 h; past either limit the
+  command fails with `reason` `held_queue_full` or `held_expired`. The unicast
+  announce that answers a wake carries `"held": <n>` when n commands are waiting.
+  The hub then sends them in order with their original `cmd_id` and new `seq`s,
+  and the device stays awake until it has received n new commands (bounded by
+  its wait limit). A held command that is still not acked is held again, for at
+  most 3 wakes. A device without this support ignores `held` and lingers only
+  30 ms, so it may miss commands that arrive later; those are held again.
+- Wake confirmation does not acknowledge durable storage of each reading.
 
 ### Command delivery
 

@@ -189,6 +189,8 @@ private:
   bool _resumed = false;        // this wake carried on a saved session
   bool _askHub = false;         // lease asks the hub to answer (wake confirmation)
   bool _hubConfirmed = false;   // an authenticated hub packet arrived this wake
+  uint8_t _heldExpected = 0;    // commands the hub held for this wake (its answer says)
+  uint8_t _cmdsThisWake = 0;    // new commands received since begin()
   bool _challenged = false;     // the hub made this wake prove itself
   char* _stateCache = nullptr;  // last sendState(), re-sent after a challenge
   uint32_t _sleepCheck(const ETCoreSleepState& st) const;

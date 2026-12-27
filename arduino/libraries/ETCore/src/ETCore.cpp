@@ -14,6 +14,7 @@
 #endif
 #ifndef ETCORE_SLEEP_LINGER_MS
 #define ETCORE_SLEEP_LINGER_MS 30     // stay awake this long after the hub answered
+#define ETCORE_HELD_MAX 8             // most commands a hub holds for one wake (hub.py HELD_MAX)
 #endif
 #if defined(ESP_PLATFORM)
 #include <esp_sleep.h>
@@ -119,6 +120,8 @@ void ETCore::begin(const char* device_id, const char* device_class, const char* 
   if (_cryptoEnabled) _deriveKey();
   _resumed = false;
   _hubConfirmed = false;
+  _heldExpected = 0;
+  _cmdsThisWake = 0;
   _sleepingFor = 0;
   if (_sleepSec) snprintf(_wakeToken, sizeof(_wakeToken), "%08lx%08lx",
                           (unsigned long)esp_random(), (unsigned long)esp_random());
@@ -191,8 +194,9 @@ bool ETCore::waitForHub(uint32_t timeout_ms) {
   bool done = false;
   while (millis() - t0 < timeout_ms) {
     loop();
-    if (_hubConfirmed && !_helloPending) {
+    if (_hubConfirmed && !_helloPending && _cmdsThisWake >= _heldExpected) {
       // Linger a moment: a command or a challenge can follow the hub's answer.
+      // Commands the hub said it held are waited for first (up to timeout_ms).
       if (!done) { done = true; doneAt = millis(); }
       else if (millis() - doneAt >= ETCORE_SLEEP_LINGER_MS) return true;
     } else {
@@ -200,7 +204,7 @@ bool ETCore::waitForHub(uint32_t timeout_ms) {
     }
     delay(1);
   }
-  return _hubConfirmed && !_helloPending;
+  return _hubConfirmed && !_helloPending;  // true even if a held command never came
 }
 
 void ETCore::sleepFor(uint32_t seconds, uint32_t timeout_ms) {
@@ -409,6 +413,7 @@ void ETCore::_runCmd(const char* cls, uint32_t seq, const char* n64, const char*
         }
       }
     }
+    if (_cmdsThisWake < 255) _cmdsThisWake++;
 
     // Built-in restart from Home Assistant: only over encryption (anyone on the
     // network could send a plain one), and only if the sketch allows it.
@@ -551,6 +556,9 @@ void ETCore::_handleAnnounce(JsonDocument& doc, uint32_t now) {
       strcmp(payload["wake"] | "", _wakeToken) == 0) {
     _hubConfirmed = true;
     _askHub = false;
+    // Commands sent while we slept follow this answer: stay awake for them.
+    const uint32_t held = payload["held"] | 0u;
+    _heldExpected = held > ETCORE_HELD_MAX ? ETCORE_HELD_MAX : (uint8_t)held;
   }
   _learnHub(_rxFrom);
   // A new challenge is fresh by construction, so its hello request is never held

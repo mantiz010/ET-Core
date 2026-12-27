@@ -1327,7 +1327,8 @@
   }
   function sleepReport(d) {
     if (!(Number(d.sleep_interval) > 0)) return "";
-    const interval = `Sleep interval ${dur(Number(d.sleep_interval))}`;
+    const held = Number(d.held_commands) || 0;
+    const interval = `Sleep interval ${dur(Number(d.sleep_interval))}${held ? ` · ${held} command${held === 1 ? "" : "s"} waiting for the next wake` : ""}`;
     if (!d.online) return `${interval} · lease expired; last heard ${dur(d.age)} ago`;
     if (d.sleep_state === "sleeping" && typeof d.next_report_in === "number")
       return `Next report expected in ${dur(Math.max(0, Math.ceil(d.next_report_in)))} · ${interval}`;
@@ -1967,6 +1968,7 @@ const char* ETCORE_TEST_KEY = "${key}";
       ["Messages received", h.rx_count || 0],
       ["Commands sent / acknowledged", `${cmds} / ${acked}`],
       ["Commands waiting for an ack", h.commands_pending || 0],
+      ["Commands held for sleeping devices", h.commands_held || 0],
       ["Commands that failed", h.commands_failed || 0, "No ack after every retry: the device was off or out of range.", h.commands_failed ? "bad" : "good"],
       ["Devices that lost the hub and asked again", h.hub_searches_answered || 0, "A device that hears nothing from the hub for 100 s goes looking for it."],
     ]);
