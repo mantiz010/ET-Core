@@ -1,6 +1,5 @@
 <p align="center">
 
-> **OTA development preview:** SDK **0.4.9-alpha.3**. The deployed serial OTA timing repair passed a complete C6 update and postboot checks, preserving 232 entity IDs. The 288-byte/two-chunk experiment failed before activation; serial remains the default. See [measured results and limits](THREAD-OTA-SPEED-PREVIEW.md), [accepted OTA evidence](THREAD-OTA-PREVIEW.md) and [Thread transport](THREAD-TRANSPORT-PREVIEW.md).
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/electronicstech-logo-dark.png">
     <img src="docs/img/electronicstech-logo.png" alt="ElectronicsTech" width="420">
@@ -17,7 +16,7 @@ The repository includes the Arduino SDK, Home Assistant integration, sidebar das
 
 [Get started](#get-started) · [Downloads](https://github.com/mantiz010/ET-Core/releases/latest) · [Network map](docs/gateway-network-map.md) · [Protocol](spec/protocol-v1.md) · [Test results](#tested-scale)
 
-> **Version:** the Arduino SDK and HA integration on `main` identify as **0.4.7**. Recent examples and dashboard improvements on `main` may be newer than the latest release bundle. Use the matching source files when installing those additions.
+> **Version:** the Arduino SDK and HA integration identify as **0.5.0**, which brings together the Thread transport and Thread OTA previews, battery/deep-sleep support, device health profiles, restart history and the Restart button, the reviewed WiFi OTA dashboard, and the RF24, ESP-NOW and SMS gateways. See [CHANGELOG.md](CHANGELOG.md). Thread OTA and battery support remain previews: The deployed serial OTA timing repair passed a complete C6 update and postboot checks, preserving 232 entity IDs. The 288-byte/two-chunk experiment failed before activation; serial remains the default. See [measured results and limits](THREAD-OTA-SPEED-PREVIEW.md), [accepted OTA evidence](THREAD-OTA-PREVIEW.md) and [Thread transport](THREAD-TRANSPORT-PREVIEW.md).
 
 ## What you get
 
@@ -193,7 +192,7 @@ For bug reports, include the board/FQBN, Arduino core and ETCore versions, HA ve
 
 ## Native media-player development
 
-The development candidate uses SDK and integration version **0.4.7**; this is not
+The development candidate uses SDK and integration version **0.5.0**; this is not
 a published release or a completed device migration. It adds encrypted native
 media controls and password-protected
 WROVER OTA while retaining HTTP/HTTPS audio streaming. See the

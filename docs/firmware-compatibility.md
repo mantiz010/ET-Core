@@ -2,7 +2,7 @@
 
 Open ET-Core → Health & security → Firmware & compatibility.
 
-The view compares each device’s reported `hello.lib` against the checked project SDK reference, currently 0.4.7. Application firmware (`hello.fw`) is shown separately. This is a version comparison, not a device-specific firmware catalogue or an assertion that all features work.
+The view compares each device’s reported `hello.lib` against the checked project SDK reference, currently 0.5.0. Application firmware (`hello.fw`) is shown separately. This is a version comparison, not a device-specific firmware catalogue or an assertion that all features work.
 
 - Older versions prompt review; they do not trigger flashing or claim an update is mandatory.
 - Matching versions do not prove feature support, board compatibility or image suitability.

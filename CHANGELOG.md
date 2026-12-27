@@ -1,0 +1,44 @@
+# Changelog
+
+## 0.5.0 — 2026-12-27
+
+One release that brings together every ET-Core branch since 0.4.7. Before
+this, the work lived on 13 separate branches and the Home Assistant
+integration in use was a hand-merged copy that matched none of them.
+
+### Arduino SDK
+- **Restart on request** (from 0.4.8): encrypted `{"_sys":"restart"}` command.
+  The board acks, says bye, stays silent for 300 ms, then restarts.
+  `allowRemoteRestart(false)` opts out. The hello advertises the `restart` feature.
+- **Battery / deep sleep** (preview): `setSleepInterval()`, `sleepFor()`,
+  `waitForHub()`. The session survives deep sleep in RTC memory, and the wake is
+  confirmed with a fresh token. Examples SleepySoilMoisture and SleepyDoorContact.
+- **Thread transport** (preview): encrypted OpenThread adapter (`ETCoreThread.h`)
+  for ESP32-C6/H2, plus encrypted Thread OTA receiver.
+- **OTA metadata** helper (`ETCoreOTAInfo.h`) for the WiFi OTA dashboard.
+- ETCoreWiFiManager 1.1.0: build-time test defaults; leaves setup mode when the
+  saved WiFi comes back.
+- Examples: ESP32 pin fix (they had ESP32-C3 pins), C3 OTA starter 1.2 (no OTA
+  password), C5 starter, H2 Thread firmware, RF24 and ESP-NOW gateways,
+  GatewayChildrenBench, 100 Home Assistant project blueprints.
+
+### Home Assistant integration
+- Restart history per board (planned / without warning / while HA was off),
+  a "keeps restarting" problem at 3 unplanned restarts in 24 h, and the Restart button.
+- Device health profiles (Automatic, Wired, Wi-Fi, Sleep-capable, Unknown).
+- Thread OTA update dialog with per-attempt history and verified rollback.
+- **New since prod's copy:** reviewed WiFi OTA dashboard ("Review an update"):
+  checks image, manifest and backup receipt before anything is sent.
+- Firmware compatibility view now compares against SDK 0.5.0.
+- Entity migration dialog, gateway children and routing, recorder history.
+
+### Other
+- SMS Control Center app and integration (native HA events, no MQTT).
+- Isolated capacity simulator; 2,000-device result recorded.
+
+### Compatibility
+- The wire protocol is unchanged for existing boards. Sleep, Thread and restart
+  are new opt-in features. Older boards keep working and show as an older
+  library in the compatibility view; they do not need reflashing.
+- Branches merged as superseded (their content was already in, in a newer
+  form): feature/sleepy-devices, feature/native-media-player-runtime-backup.

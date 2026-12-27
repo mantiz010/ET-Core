@@ -504,7 +504,7 @@
       </div>
       <div class="panel" id="firmware-panel" style="margin-bottom:16px">
         <div class="panel-h"><h2>Firmware &amp; compatibility</h2><span class="spacer"></span><button class="btn admin-only" id="ota-open">Review an update</button></div>
-        <p class="fw-note muted">Reference SDK <strong>0.4.7</strong> (checked project version). An older library does not automatically require flashing. Device firmware and ET-Core library versions are separate.</p>
+        <p class="fw-note muted">Reference SDK <strong>0.5.0</strong> (checked project version). An older library does not automatically require flashing. Device firmware and ET-Core library versions are separate.</p>
         <p class="fw-note" id="firmware-summary" aria-live="polite"></p>
         <div class="fw-grid" id="firmware-cards"></div>
         <p class="fw-note muted">This view compares reported versions. It does not verify every feature, select a device-specific firmware image or start an update. OTA readiness is a device report, not an upload test.</p>
@@ -1912,7 +1912,7 @@ const char* ETCORE_TEST_KEY = "${key}";
   }
   // Firmware comparison is read-only; never infer a flash requirement from age.
   // BEGIN FIRMWARE COMPATIBILITY
-  const SDK_REFERENCE = "0.4.7";
+  const SDK_REFERENCE = "0.5.0";
   function sdkParts(value) {
     if (typeof value !== "string" || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(value)) return null;
     const parts = value.split(".").map(Number);

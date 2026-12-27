@@ -3,7 +3,7 @@ const html=fs.readFileSync(require('path').resolve(__dirname,'../../homeassistan
 const code=html.split('// BEGIN FIRMWARE COMPATIBILITY')[1].split('// END FIRMWARE COMPATIBILITY')[0];
 const context={};vm.createContext(context);vm.runInContext(code,context);const check=context.firmwareEvidence;
 let cases=0;
-for(const [version,expected] of [['0.4.3','older'],['0.4.6','older'],['0.4.7','match'],['0.4.10','newer'],['0.10.0','newer'],['1.0.0','newer'],[undefined,'unknown'],['','unknown'],['0.4.7-dev','unknown'],['banana','unknown'],[4,'unknown'],['0.04.7','unknown'],['99999999999999999999.0.0','unknown']]){
+for(const [version,expected] of [['0.4.3','older'],['0.4.7','older'],['0.4.10','older'],['0.5.0','match'],['0.5.1','newer'],['0.10.0','newer'],['1.0.0','newer'],[undefined,'unknown'],['','unknown'],['0.5.0-dev','unknown'],['banana','unknown'],[4,'unknown'],['0.05.0','unknown'],['99999999999999999999.0.0','unknown']]){
  assert.equal(check({hello:{lib:version},online:true}).comparison,expected);cases++;
 }
 for(const ota of [undefined,{},null,{ready:'true'},{ready:1},[]]){
