@@ -222,3 +222,10 @@ profile alone does not hide an offline device or invent a wake schedule.
 Future devices may advertise `transport: "wifi"` or `transport: "ethernet"` and
 `device_kind: "service"` in their authenticated hello payload. The panel shows
 whether a profile was configured, reported, inferred from signal, or is unknown.
+### Firmware compatibility view
+
+Health & security now separates application firmware, ET-Core library version and reported OTA readiness. Older libraries prompt review, not automatic flashing. See the [compatibility view guide](docs/firmware-compatibility.md).
+
+### OTA workflow candidate
+
+An [offline-tested operator workflow](docs/ota-workflow.md) validates application images, binds a reviewed target and backup, uploads with explicit confirmation, and checks authenticated reboot/version evidence. It is not installed in live Home Assistant. The candidate also includes admin dashboard review/upload controls and an optional read-only hardware metadata helper. Current devices remain blocked until a separate reviewed firmware build reports the required metadata. Phone/tablet, backend and exact-target compilation checks are offline; physical OTA acceptance remains outstanding.
