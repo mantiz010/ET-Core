@@ -100,6 +100,10 @@ public:
   // over 3 hub announce periods) the device forgets the hub address and asks again
   // by multicast, so it finds Home Assistant again after it moved address.
   void setHubSilentTimeout(uint32_t ms);
+  // Milliseconds since the last authenticated packet from the hub (announce or
+  // command), counted from boot until the first one. A sketch can use it as an
+  // end-to-end link check: WiFi can say connected while nothing gets through.
+  uint32_t msSinceHub() const { return millis() - _lastHubRxMs; }
 
   // ---- Battery devices (deep sleep) --------------------------------------------
   // Call before begin(): the device normally sleeps this long between reports.
