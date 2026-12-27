@@ -26,6 +26,10 @@
       --warn-soft: rgba(214, 150, 20, 0.14);
       --tx: #7448d2;
       --tx-soft: rgba(116, 72, 210, 0.11);
+      --mask: #1d5a44;
+      --hole: #0e2a20;
+      --pin: #d4ad3c;
+      --pin-hi: #f3dc8c;
       --shadow: 0 1px 2px rgba(17, 28, 39, 0.05), 0 1px 1px rgba(17, 28, 39, 0.03);
       --shadow-lg: 0 12px 32px rgba(17, 28, 39, 0.16), 0 2px 6px rgba(17, 28, 39, 0.08);
       --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -52,6 +56,10 @@
       --warn-soft: rgba(240, 189, 69, 0.13);
       --tx: #ab8cff;
       --tx-soft: rgba(171, 140, 255, 0.13);
+      --mask: #1c4d3b;
+      --hole: #08180f;
+      --pin: #e2bc4f;
+      --pin-hi: #fbe7a3;
       --shadow: none;
       --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
     }
@@ -370,7 +378,96 @@
     @media(max-width:520px) { #migration-dialog { padding:16px; } #migration-dialog .actions .btn { height:auto; min-height:40px; white-space:normal; } }
     #ota-review {grid-template-columns:minmax(95px,1fr) minmax(0,2fr)}
     #ota-review > div {min-width:0;overflow-wrap:anywhere}
-    #ota-dialog label {line-height:1.5}
+    /* Sleeping boards: wake countdown + an 8-pin header that fills as commands are held */
+    .sleep { margin: 2px 14px 10px; display: grid; gap: 7px; }
+    .sleep[hidden] { display: none; }
+    .sleep-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+    .sleep-top b { font-weight: 650; font-variant-numeric: tabular-nums; }
+    .sleep-top span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .sleep-bar { height: 4px; border-radius: 2px; background: var(--line2); overflow: hidden; }
+    .sleep-bar > div { height: 100%; background: var(--tx); transition: width .9s linear; }
+    .sleep.due .sleep-bar > div { background: var(--warn); }
+    .sleep-q { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); min-width: 0; }
+    .sleep-q.some { color: var(--text2); }
+    .sleep-q.full { color: var(--warn); }
+    .pinhdr { display: inline-grid; grid-template-columns: repeat(8, 8px); gap: 3px; padding: 3px 4px; flex: none;
+      background: var(--mask); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+    .pinhdr i { width: 8px; height: 8px; border-radius: 1px; background: var(--hole); box-shadow: inset 0 0 0 1.5px rgba(212,173,60,.35); }
+    .pinhdr i.on { background: linear-gradient(135deg, var(--pin-hi), var(--pin) 60%); box-shadow: 0 0 0 .5px rgba(0,0,0,.25); }
+    .pinhdr.lg { grid-template-columns: repeat(8, 12px); gap: 4px; padding: 5px 6px; }
+    .pinhdr.lg i { width: 12px; height: 12px; }
+    .held-list { list-style: none; margin: 0; padding: 0; }
+    .held-list li { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 12px; align-items: baseline; padding: 10px 16px; border-bottom: 1px solid var(--line2); }
+    .held-list li:last-child { border-bottom: 0; }
+    .held-list .slot { font-variant-numeric: tabular-nums; color: var(--pin); font-weight: 700; min-width: 1.2em; }
+    .held-list .what { font-weight: 600; overflow-wrap: anywhere; }
+    .held-list .when { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+    .held-list .tries { grid-column: 2 / -1; color: var(--muted); font-size: 12px; }
+    .held-list .tries.last { color: var(--warn); }
+    .held-note { margin: 0; padding: 10px 16px 14px; color: var(--muted); font-size: 12px; line-height: 1.5; border-top: 1px solid var(--line2); }
+    .held-empty { margin: 0; padding: 14px 16px; color: var(--muted); font-size: 13px; }
+
+    /* Firmware update: four steps, each opening once the one before it is done */
+    #ota-dialog { width: min(680px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; padding: 0;
+      border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); box-shadow: var(--shadow-lg); }
+    #ota-dialog::backdrop { background: rgba(8,14,20,.6); }
+    #ota-dialog .ota-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 20px 14px; border-bottom: 1px solid var(--line2); }
+    #ota-dialog .ota-head h2 { margin: 0 0 3px; font-size: 17px; }
+    #ota-dialog .ota-head p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    #ota-dialog label { line-height: 1.5; }
+    .ota-steps { list-style: none; margin: 0; padding: 8px 20px 4px; }
+    .ota-step { display: grid; grid-template-columns: 26px minmax(0,1fr); column-gap: 14px; position: relative; padding-bottom: 18px; }
+    .ota-step::before { content: ""; position: absolute; left: 12px; top: 30px; bottom: 4px; width: 2px; background: var(--line); }
+    .ota-step:last-child::before { display: none; }
+    .ota-step[data-state="done"]::before { background: var(--good); }
+    .ota-num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 700;
+      border: 2px solid var(--line); color: var(--muted); background: var(--panel); font-variant-numeric: tabular-nums; }
+    .ota-step[data-state="current"] .ota-num { border-color: var(--accent); color: var(--accent); }
+    .ota-step[data-state="done"] .ota-num { border-color: var(--good); background: var(--good); color: #fff; }
+    .ota-step h3 { margin: 3px 0 2px; font-size: 14px; font-weight: 650; }
+    .ota-step[data-state="locked"] h3 { color: var(--muted); }
+    .ota-step[data-state="locked"] .ota-body { opacity: .55; }
+    .ota-body { min-width: 0; display: grid; gap: 10px; padding-top: 6px; }
+    .ota-body > p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    #ota-device { width: 100%; }
+    #ota-eligibility { margin: 0; font-size: 12.5px; }
+    .ota-files { display: grid; gap: 6px; }
+    .ota-file { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 2px 12px; padding: 9px 12px;
+      border: 1px dashed var(--line); border-radius: 9px; cursor: pointer; position: relative; }
+    .ota-file:hover { border-color: var(--accent); background: var(--hover); }
+    .ota-file:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .ota-file.has { border-style: solid; border-color: var(--good); background: var(--good-soft); }
+    .ota-file .t { font-weight: 600; font-size: 13px; }
+    .ota-file .f { grid-column: 1; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .ota-file.has .f { color: var(--text2); font-family: var(--mono); }
+    .ota-file .b { grid-row: 1 / 3; grid-column: 2; font-size: 12.5px; font-weight: 600; color: var(--accent); }
+    .ota-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    #ota-message { margin: 0; font-size: 13px; }
+    #ota-message:empty { display: none; }
+    #ota-review { grid-template-columns: minmax(95px,1fr) minmax(0,2fr); border: 1px solid var(--line); border-radius: 9px; }
+    #ota-review:empty { display: none; }
+    #ota-review > div { min-width: 0; overflow-wrap: anywhere; padding: 8px 12px; }
+    #ota-review > div:nth-last-child(-n+2) { border-bottom: 0; }
+    #ota-review .n { text-align: left; }
+    .sha { font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: .02em; word-spacing: .2em; }
+    .ver-to { color: var(--good); }
+    #ota-confirmation { display: grid; gap: 10px; }
+    #ota-confirmation.hidden { display: none; }
+    #ota-confirmation .tick { display: flex; gap: 9px; align-items: flex-start; }
+    #ota-confirmation .tick input { margin-top: 4px; }
+    #ota-password { width: 100%; margin-top: 4px; }
+    .ota-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ota-history { padding: 4px 20px 20px; border-top: 1px solid var(--line2); }
+    .ota-history h3 { margin: 14px 0 8px; font-size: 13.5px; }
+    #ota-history { display: grid; gap: 6px; }
+    #ota-history p { margin: 0; }
+    #ota-history .btn { width: 100%; justify-content: space-between; height: auto; min-height: 34px; white-space: normal; text-align: left; }
+    @media (max-width: 520px) {
+      .ota-steps { padding: 6px 14px 2px; } #ota-dialog .ota-head { padding: 14px; } .ota-history { padding: 4px 14px 16px; }
+      .ota-step { column-gap: 10px; } #ota-review { grid-template-columns: minmax(0,1fr); }
+      #ota-review > div:not(.n) { padding-bottom: 0; border-bottom: 0; color: var(--muted); font-size: 12px; }
+      .ota-actions .btn { flex: 1 1 100%; height: auto; min-height: 40px; }
+    }
   </style>
 </head>
 <body>
@@ -552,27 +649,50 @@
 <label><input type="checkbox" id="migration-confirm"> I reviewed this plan and have a working firmware/configuration backup.</label>
 <div class="actions"><button class="btn" id="migration-apply" disabled>Apply reviewed plan</button><button class="btn" id="migration-rollback" disabled>Roll back reviewed plan</button><button class="btn" id="migration-close">Close</button></div>
 <p id="migration-status" role="status"></p></dialog>
-  <dialog id="ota-dialog" style="max-width:680px;width:calc(100% - 32px);max-height:90vh;overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--text);padding:20px">
-  <div class="panel-h" style="padding:0 0 12px"><h2>Review a firmware update</h2><span class="spacer"></span><button class="btn" id="ota-close" aria-label="Close update review">Close</button></div>
-  <p class="muted">Select the device, firmware package and saved backup. Nothing is sent to the device until you confirm the reviewed update.</p>
-  <label>Device <select id="ota-device" class="field" style="width:100%"></select></label>
-  <p id="ota-eligibility" class="muted"></p>
-  <div style="display:grid;gap:12px">
-    <label>Application firmware (.bin)<input id="ota-image" type="file" accept=".bin" style="display:block;max-width:100%"></label>
-    <label>Build manifest (.json)<input id="ota-manifest" type="file" accept=".json" style="display:block;max-width:100%"></label>
-    <label>Saved full-flash backup<input id="ota-backup" type="file" style="display:block;max-width:100%"></label>
-    <label>Verified backup receipt (.json)<input id="ota-receipt" type="file" accept=".json" style="display:block;max-width:100%"></label>
-    <button class="btn" id="ota-prepare" disabled>Check files and prepare review</button>
+  <dialog id="ota-dialog" aria-labelledby="ota-title">
+  <div class="ota-head">
+    <div style="flex:1;min-width:0"><h2 id="ota-title">Update firmware over WiFi</h2>
+    <p>Nothing is sent to the board until the last step, after you've checked what will be installed.</p></div>
+    <button class="btn" id="ota-close" aria-label="Close update review">Close</button>
   </div>
-  <p id="ota-message" role="status" aria-live="polite"></p>
-  <div id="ota-review" class="kv" style="padding:10px 0;overflow-wrap:anywhere"></div>
-  <div id="ota-confirmation" class="hidden">
-    <label style="display:block;margin:12px 0"><input id="ota-confirm" type="checkbox"> I checked this device and have the verified backup.</label>
-    <label>OTA password <input id="ota-password" class="field" type="password" autocomplete="off" maxlength="256" style="max-width:100%"></label>
-    <p class="muted">ArduinoOTA authenticates the upload but does not encrypt firmware bytes. Use your trusted network. Transfer acceptance is followed by a reboot/version check.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ota-upload" disabled>Upload reviewed firmware</button><button class="btn" id="ota-cancel">Cancel this review</button></div>
-  </div>
-  <h3>Update history</h3><div id="ota-history"></div>
+  <ol class="ota-steps">
+    <li class="ota-step" id="ota-step-1" data-state="current"><span class="ota-num">1</span><div>
+      <h3>Choose the board</h3>
+      <div class="ota-body">
+        <select id="ota-device" class="field" aria-label="Board to update"></select>
+        <p id="ota-eligibility" class="muted"></p>
+      </div></div></li>
+    <li class="ota-step" id="ota-step-2" data-state="locked"><span class="ota-num">2</span><div>
+      <h3>Add the update files</h3>
+      <div class="ota-body">
+        <p>The firmware and its manifest come from the build. The backup and receipt come from the full-flash backup of this board.</p>
+        <div class="ota-files">
+          <label class="ota-file" data-file="image"><span class="t">Firmware (.bin)</span><span class="f">Not added</span><span class="b">Choose</span><input id="ota-image" type="file" accept=".bin"></label>
+          <label class="ota-file" data-file="manifest"><span class="t">Build manifest (.json)</span><span class="f">Not added</span><span class="b">Choose</span><input id="ota-manifest" type="file" accept=".json"></label>
+          <label class="ota-file" data-file="backup"><span class="t">Full-flash backup</span><span class="f">Not added</span><span class="b">Choose</span><input id="ota-backup" type="file"></label>
+          <label class="ota-file" data-file="receipt"><span class="t">Backup receipt (.json)</span><span class="f">Not added</span><span class="b">Choose</span><input id="ota-receipt" type="file" accept=".json"></label>
+        </div>
+      </div></div></li>
+    <li class="ota-step" id="ota-step-3" data-state="locked"><span class="ota-num">3</span><div>
+      <h3>Check the files</h3>
+      <div class="ota-body">
+        <div class="ota-actions"><button class="btn primary" id="ota-prepare" disabled>Check files</button></div>
+        <p id="ota-message" role="status" aria-live="polite"></p>
+        <div id="ota-review" class="kv"></div>
+      </div></div></li>
+    <li class="ota-step" id="ota-step-4" data-state="locked"><span class="ota-num">4</span><div>
+      <h3>Confirm and upload</h3>
+      <div class="ota-body">
+        <p id="ota-step4-wait">Opens once the files pass their checks.</p>
+        <div id="ota-confirmation" class="hidden">
+          <label class="tick"><input id="ota-confirm" type="checkbox"><span>I've checked the board and version above, and I have the verified backup.</span></label>
+          <label>OTA password <input id="ota-password" class="field" type="password" autocomplete="off" maxlength="256"></label>
+          <p class="muted" style="margin:0;font-size:12.5px;line-height:1.5">The password proves the upload is yours, but the firmware itself isn't encrypted on the way, so only update over your own network. After the upload the board restarts, and the hub checks it comes back on the new version.</p>
+          <div class="ota-actions"><button class="btn primary" id="ota-upload" disabled>Upload firmware</button><button class="btn" id="ota-cancel">Cancel this update</button></div>
+        </div>
+      </div></div></li>
+  </ol>
+  <div class="ota-history"><h3>Past updates</h3><div id="ota-history"></div></div>
 </dialog>
 <script>
   "use strict";
@@ -1269,7 +1389,7 @@
         <div class="fact"><div class="k">Response</div><div class="v" data-f="ack"></div></div>
       </div>
       <div class="sub" data-f="profile" style="margin:0 14px 8px;white-space:normal"></div>
-      <div class="sub" data-f="sleep" style="margin:0 14px 8px;white-space:normal" hidden></div>
+      <div class="sleep" data-f="sleep" hidden><div class="sleep-top"><b></b><span></span></div><div class="sleep-bar"><div></div></div><div class="sleep-q"><span class="pinhdr" aria-hidden="true">${"<i></i>".repeat(8)}</span><span></span></div></div>
       <div class="lease" title="Time left before the hub would mark it offline"><div data-f="lease"></div></div>
       <div class="controls">${controlsHtml(d)}</div>`;
     return card;
@@ -1335,6 +1455,47 @@
     if (d.sleep_state === "awaiting_report") return `Report due · waiting within lease allowance · ${interval}`;
     return `Awake / no sleep announced · ${interval}`;
   }
+  const HELD_MAX = 8;
+  function heldText(n) {
+    if (!n) return "No commands waiting";
+    if (n >= HELD_MAX) return `${HELD_MAX} of ${HELD_MAX} waiting. A new command replaces the oldest`;
+    return `${n} command${n === 1 ? "" : "s"} waiting for the next wake`;
+  }
+  function pins(el, n) { el.querySelectorAll("i").forEach((p, i) => p.classList.toggle("on", i < n)); }
+  function renderSleep(el, d) {
+    const every = Number(d.sleep_interval) || 0;
+    el.hidden = !(every > 0);
+    if (el.hidden) return;
+    const n = Math.min(HELD_MAX, Number(d.held_commands) || 0), next = d.next_report_in;
+    let head, frac = 0;
+    if (!d.online) head = `Lease ran out. Last heard ${dur(d.age)} ago`;
+    else if (d.sleep_state === "sleeping" && typeof next === "number") {
+      head = `Wakes in ${dur(Math.max(0, Math.ceil(next)))}`; frac = 1 - Math.max(0, next) / every;
+    } else if (d.sleep_state === "awaiting_report") { head = "Wake due now"; frac = 1; }
+    else head = "Awake";
+    el.classList.toggle("due", d.sleep_state === "awaiting_report" || !d.online);
+    const top = el.querySelector(".sleep-top");
+    top.firstElementChild.textContent = head;
+    top.lastElementChild.textContent = `wakes every ${dur(every)}`;
+    el.querySelector(".sleep-bar > div").style.width = `${Math.round(Math.min(1, Math.max(0, frac)) * 100)}%`;
+    const q = el.querySelector(".sleep-q");
+    q.className = "sleep-q" + (n >= HELD_MAX ? " full" : n ? " some" : "");
+    pins(q, n);
+    q.lastElementChild.textContent = heldText(n);
+    el.title = sleepReport(d);
+  }
+  function heldSection(d) {
+    if (!(Number(d.sleep_interval) > 0)) return "";
+    const list = Array.isArray(d.held) ? d.held : [], n = Math.min(HELD_MAX, Number(d.held_commands) || list.length);
+    const rows = list.map((h, i) => {
+      const left = Math.max(0, (h.max_wakes || 3) - (h.wakes || 0));
+      return `<li><span class="slot">${i + 1}</span><span class="what">Command ${esc(h.cmd_id)}</span><span class="when">waiting ${esc(dur(Math.round(h.held_s || 0)))}</span>
+        <span class="tries ${left <= 1 ? "last" : ""}">${h.wakes ? `Missed on ${h.wakes} wake${h.wakes === 1 ? "" : "s"}, ${left} more tr${left === 1 ? "y" : "ies"}` : "Goes on the next wake"} · gives up in ${esc(dur(Math.round(h.expires_in || 0)))}</span></li>`;
+    }).join("");
+    return `<div class="panel"><div class="panel-h"><h2>Waiting for the next wake</h2><span class="spacer"></span><span class="pinhdr lg" aria-hidden="true">${Array.from({ length: HELD_MAX }, (_, i) => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span><span class="muted" style="font-variant-numeric:tabular-nums">${n} of ${HELD_MAX}</span></div>
+      ${rows ? `<ol class="held-list">${rows}</ol>` : `<p class="held-empty">Nothing waiting. A command sent while this board sleeps waits here and goes out when it next wakes.</p>`}
+      <p class="held-note">The board stays awake until it has all of them. A command that waits 24 hours, or misses 3 wakes, gives up and Home Assistant reports it as failed. If more than ${HELD_MAX} build up, the oldest gives up first.</p></div>`;
+  }
   function updateCard(card, d) {
     const f = (n) => card.querySelector(`[data-f="${n}"]`);
     card.classList.toggle("off", !d.online);
@@ -1344,8 +1505,8 @@
     f("pill").className = "pill " + (d.online ? "online" : "offline");
     f("pill").textContent = sleepLabel(d);
     f("profile").textContent = deviceHealth(d).label;
-    f("sleep").textContent = sleepReport(d);
-    f("sleep").hidden = !sleepReport(d);
+    renderSleep(f("sleep"), d);
+    f("lease").parentElement.hidden = Number(d.sleep_interval) > 0;  // the wake countdown replaces it
     const s = deviceSignal(d);
     f("rssi").innerHTML = d.online ? `${bars(s)}<span>${esc(s.t)}</span>` : "—";
     f("up").textContent = d.online ? dur(uptimeSec(d.uptime)) : `${dur(d.age)} ago`;
@@ -1850,9 +2011,30 @@ const char* ETCORE_TEST_KEY = "${key}";
     if (!response.ok) throw Error(result.error || "Update review is unavailable.");
     return result;
   }
+  const OTA_FILES=["image","manifest","backup","receipt"];
+  function otaSteps(device) {
+    const files=OTA_FILES.every(k=>$("ota-"+k).files.length===1), phase=otaPlan?.phase;
+    const finished=["succeeded","failed","rolled_back","cancelled"].includes(phase);
+    const st=[device?.ready ? "done":"current", !device?.ready ? "locked" : files ? "done":"current",
+      !device?.ready || !files ? "locked" : otaPlan ? "done":"current",
+      !otaPlan ? "locked" : phase==="succeeded" ? "done" : "current"];
+    st.forEach((v,i)=>{$("ota-step-"+(i+1)).dataset.state=v;});
+    for (const k of OTA_FILES) {
+      const f=$("ota-"+k).files[0], slot=$("ota-"+k).closest(".ota-file");
+      slot.classList.toggle("has",!!f);
+      slot.querySelector(".f").textContent=f ? f.name : "Not added";
+      slot.querySelector(".b").textContent=f ? "Change" : "Choose";
+    }
+    $("ota-step4-wait").hidden=!!otaPlan && !finished;
+    $("ota-step4-wait").textContent=finished ? "This update has finished. Its result is in step 3." : "Opens once the files pass their checks.";
+  }
+  const otaSha=v=>`<span class="sha">${esc(String(v||"").match(/.{1,8}/g)?.join(" ") || "—")}</span>`;
+  const otaSize=n=>Number(n)>=1024 ? `${(Number(n)/1048576).toFixed(Number(n)>=1048576 ? 2 : 3)} MB (${Number(n).toLocaleString()} bytes)` : `${n} bytes`;
   function otaButtons() {
     const device=otaState.devices.find(d=>d.id===$("ota-device").value);
     $("ota-eligibility").textContent=device?.reason || "Waiting for device metadata.";
+    $("ota-eligibility").style.color=device?.ready ? "var(--good)" : "";
+    otaSteps(device);
     $("ota-prepare").disabled=otaWorking || otaState.busy || !device?.ready || !["image","manifest","backup","receipt"].every(k=>$("ota-"+k).files.length===1);
     $("ota-upload").disabled=otaWorking || otaState.busy || otaPlan?.phase!=="review" || !$("ota-confirm").checked || !$("ota-password").value;
     $("ota-cancel").disabled=otaWorking || otaState.busy || otaPlan?.phase!=="review";
@@ -1860,7 +2042,12 @@ const char* ETCORE_TEST_KEY = "${key}";
   function otaReview() {
     if (!otaPlan) { $("ota-review").innerHTML="";$("ota-confirmation").classList.add("hidden");otaButtons();return; }
     const p=otaPlan;
-    $("ota-review").innerHTML=kvRows([["Device",p.target.device_id],["Board",p.target.hardware.board_id],["Current version",p.target.firmware],["New version",p.target_version],["Image bytes",p.image.size],["Image SHA256",p.image.sha256],["Backup SHA256",p.backup_sha256],["Status",p.phase + (p.progress ? ` (${p.progress}%)`:"")],["Outcome",p.failure || p.verification || "Awaiting confirmation"]]);
+    const row=(k,v)=>`<div>${esc(k)}</div><div class="n">${v}</div>`;
+    const outcome={authenticated_reboot_and_version:"Board restarted on the new version"}[p.verification] || p.failure || p.verification || "Waiting for you to confirm";
+    $("ota-review").innerHTML=row("Device",esc(p.target.device_id))+row("Board",esc(p.target.hardware.board_id))
+      +row("Version",`${esc(p.target.firmware)} → <span class="ver-to">${esc(p.target_version)}</span>`)+row("Firmware size",esc(otaSize(p.image.size)))
+      +row("Firmware SHA-256",otaSha(p.image.sha256))+row("Backup SHA-256",otaSha(p.backup_sha256))
+      +row("Status",esc(p.phase.replaceAll("_"," ") + (p.progress ? ` (${p.progress}%)`:"")))+row("Outcome",esc(outcome));
     $("ota-confirmation").classList.toggle("hidden",p.phase!=="review");otaButtons();
   }
   async function otaRefresh() {
@@ -1870,7 +2057,7 @@ const char* ETCORE_TEST_KEY = "${key}";
       $("ota-device").innerHTML=otaState.devices.map(d=>`<option value="${esc(d.id)}">${esc(d.id)}${d.ready ? "":" — needs metadata"}</option>`).join("");
       if (otaState.devices.some(d=>d.id===selected)) $("ota-device").value=selected;
       if (otaPlan) otaPlan=otaState.plans[otaPlan.plan_id] || null;
-      $("ota-history").innerHTML=Object.values(otaState.plans).sort((a,b)=>b.created-a.created).map(p=>`<p><button class="btn" data-ota-plan="${esc(p.plan_id)}">${esc(p.target.device_id)} · ${esc(p.target_version)} · ${esc(p.phase)}</button></p>`).join("") || '<p class="muted">No updates prepared.</p>';
+      $("ota-history").innerHTML=Object.values(otaState.plans).sort((a,b)=>b.created-a.created).map(p=>`<p><button class="btn" data-ota-plan="${esc(p.plan_id)}"><span>${esc(p.target.device_id)} to ${esc(p.target_version)}</span><span class="muted">${esc(String(p.phase).replaceAll("_"," "))}</span></button></p>`).join("") || '<p class="muted">No updates yet.</p>';
       otaReview();
     } catch(e) { $("ota-message").textContent=errText(e);$("ota-prepare").disabled=true;$("ota-upload").disabled=true; }
   }
@@ -1883,25 +2070,25 @@ const char* ETCORE_TEST_KEY = "${key}";
   $("ota-history").onclick=e=>{const b=e.target.closest("[data-ota-plan]");if(!b)return;resetOTAReview();otaPlan=otaState.plans[b.dataset.otaPlan];otaReview();};
   $("ota-prepare").onclick=async()=>{
     if ($("ota-prepare").disabled)return;
-    otaWorking=true;otaButtons();$("ota-message").textContent="Checking files and saving the review…";
+    otaWorking=true;otaButtons();$("ota-message").textContent="Checking the files…";
     try {
       const form=new FormData();form.append("device_id",$("ota-device").value);
       for (const k of ["image","manifest","backup","receipt"]) form.append(k,$("ota-"+k).files[0]);
       otaPlan=await otaApi("prepare",form);$("ota-confirm").checked=false;$("ota-password").value="";
-      $("ota-message").textContent="Checks passed. Review the target and image below before confirming.";
+      $("ota-message").textContent="The files passed. Check the board and version below, then go to step 4.";
     } catch(e) { otaPlan=null;$("ota-message").textContent=errText(e); }
     finally { otaWorking=false;otaReview(); }
   };
   $("ota-upload").onclick=async()=>{
     if ($("ota-upload").disabled)return;
     const password=$("ota-password").value;$("ota-password").value="";otaWorking=true;otaButtons();
-    try { await otaApi("upload",{plan_id:otaPlan.plan_id,confirm_sha256:otaPlan.image.sha256,confirm:$("ota-confirm").checked,password});otaState.busy=true;$("ota-message").textContent="Update requested. Waiting for upload and reboot verification."; }
+    try { await otaApi("upload",{plan_id:otaPlan.plan_id,confirm_sha256:otaPlan.image.sha256,confirm:$("ota-confirm").checked,password});otaState.busy=true;$("ota-message").textContent="Uploading. The hub will check the board restarts on the new version."; }
     catch(e) { $("ota-message").textContent=errText(e); }
     finally { otaWorking=false;$("ota-confirm").checked=false;otaButtons();otaRefresh(); }
   };
   $("ota-cancel").onclick=async()=>{
     if ($("ota-cancel").disabled)return;otaWorking=true;otaButtons();
-    try {await otaApi("cancel",{plan_id:otaPlan.plan_id});resetOTAReview();$("ota-message").textContent="Review cancelled. No update started.";}
+    try {await otaApi("cancel",{plan_id:otaPlan.plan_id});resetOTAReview();$("ota-message").textContent="Update cancelled. Nothing was sent to the board.";}
     catch(e){$("ota-message").textContent=errText(e);}
     finally{otaWorking=false;otaRefresh();}
   };
@@ -2112,6 +2299,7 @@ const char* ETCORE_TEST_KEY = "${key}";
         ${admin ? `<button class="btn danger" data-dact="remove" ${d.online ? `disabled title="Unplug it first: an online device would come straight back"` : ""}>Remove</button>` : ""}
       </div>
       ${d.last_error ? `<div class="panel"><div class="panel-h"><h2 style="color:var(--bad)">Last error from the device</h2></div><div class="kv">${kvRows([[d.last_error.code, tm(d.last_error.ts), d.last_error.message]])}</div></div>` : ""}
+      ${heldSection(d)}
       ${gatewayProfile(d) ? gatewayChildrenSection(d) : ""}
       ${updateHistory(d)}
       ${restartHistory(d)}

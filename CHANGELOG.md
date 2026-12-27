@@ -35,6 +35,12 @@ integration in use was a hand-merged copy that matched none of them.
 - **New since prod's copy:** reviewed WiFi OTA dashboard ("Review an update"):
   checks image, manifest and backup receipt before anything is sent.
 - Firmware compatibility view now compares against SDK 0.5.0.
+- Panel redesign for sleeping boards: each card shows a wake countdown and an
+  8-pin header that fills as commands are held. The device drawer lists each
+  held command, how long it has waited, missed wakes and when it gives up.
+  The diag now carries `held` per device (cmd_id, class, age, wakes; no payload values).
+- The WiFi update dialog is now four steps (board, files, check, confirm and
+  upload). The ids and rules the browser test checks are unchanged.
 - Entity migration dialog, gateway children and routing, recorder history.
 
 ### Other

@@ -860,6 +860,7 @@ class EtCoreHub:
             item["expires_in"] = round(float(dev.get("lease_expires") or now) - now, 3)
             item["sleep_interval"] = int(dev.get("sleep_interval") or 0)
             item["held_commands"] = self.held_count(str(dev.get("id") or ""))
+            item["held"] = self.held_summary(str(dev.get("id") or ""))
             sleep_until = dev.get("sleep_until")
             item["next_report_in"] = round(float(sleep_until) - now, 3) if sleep_until else None
             if not dev.get("online"):
@@ -977,6 +978,15 @@ class EtCoreHub:
 
     def held_count(self, dev_id: str) -> int:
         return len(self._held.get(dev_id) or ())
+
+    def held_summary(self, dev_id: str) -> list[dict[str, Any]]:
+        """What the panel may show about held commands: no payload values."""
+        now = time.monotonic()
+        return [{"cmd_id": item["cmd_id"], "class": item["class"],
+                 "held_s": round(now - item["held_at"], 1),
+                 "expires_in": round(max(0.0, self.held_max_age - (now - item["held_at"])), 1),
+                 "wakes": item["wakes"], "max_wakes": HELD_MAX_WAKES}
+                for item in self._held.get(dev_id) or ()]
 
     def _hold(self, dev_id: str, dev_class: str, payload: dict[str, Any], cmd_id: str,
               t0: float, wakes: int) -> None:

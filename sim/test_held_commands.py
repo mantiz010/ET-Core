@@ -83,6 +83,10 @@ class HeldCommands(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.events(hub, "etcore_command_failed"), [], "failed instead of being held")
         diag = {d["id"]: d for d in hub.get_diag_snapshot()["devices"]}["soil1"]
         self.assertEqual(diag["held_commands"], 1)
+        held = diag["held"][0]
+        self.assertEqual(set(held), {"cmd_id", "class", "held_s", "expires_in", "wakes", "max_wakes"})
+        self.assertEqual(held["wakes"], 0)
+        self.assertGreater(held["expires_in"], 0)
 
         d, _ = await self.wake()
         got = [json.loads(c) for c in d.commands()]
