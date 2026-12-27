@@ -45,5 +45,12 @@ integration in use was a hand-merged copy that matched none of them.
 - The wire protocol is unchanged for existing boards. Sleep, Thread and restart
   are new opt-in features. Older boards keep working and show as an older
   library in the compatibility view; they do not need reflashing.
+- 0.5.0 boards work with pre-0.5.0 hubs: the 0.5.0 SDK against the hub that was on prod
+  (6cce0c4) passes the core, sleep and restart suites (66 tests). Such a hub does
+  not hold commands for sleeping boards.
+- `downloads/C6.zip`, `T.zip` (SDK 0.4.9-alpha.1) and `C6OTA.zip` (0.4.9-alpha.3) keep
+  the SDK copy they were hardware-tested with; they are not rebuilt on 0.5.0.
+- Examples ESPNowBridge, HydroBucket, RF24Gateway and SMSGateway need their
+  `.example` secrets file copied first; with it they compile on 0.5.0.
 - Branches merged as superseded (their content was already in, in a newer
   form): feature/sleepy-devices, feature/native-media-player-runtime-backup.
