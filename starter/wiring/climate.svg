@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" viewBox="0 0 680 382" width="680" height="382">
+<title>Room climate wiring</title>
+<desc>A bare DHT22 and a 10 kΩ pull-up resistor between 3V3 and DATA. Check pin labels and leave NC unconnected.</desc>
+<rect width="680" height="382" rx="20" fill="#081222"/>
+<defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1" fill="#223451"/></pattern></defs><rect x="1" y="1" width="678" height="380" rx="20" fill="url(#dots)"/>
+<text x="28" y="39" font-family="monospace" font-size="22" text-anchor="start" fill="#68e8fc">08 / Room climate</text>
+<text x="652" y="39" font-family="monospace" font-size="18" text-anchor="end" fill="#7795b6">ET-CORE</text>
+<rect x="26" y="63" width="194" height="271" rx="15" fill="#10233a" stroke="#30516b" stroke-width="2"/>
+<text x="123" y="99" font-family="monospace" font-size="23" text-anchor="middle" fill="#ebf4ff">ESP32</text>
+<path d="M38 115 h170" stroke="#30516b"/>
+<rect x="460" y="63" width="194" height="271" rx="15" fill="#10233a" stroke="#30516b" stroke-width="2"/>
+<text x="557" y="99" font-family="monospace" font-size="23" text-anchor="middle" fill="#ebf4ff">DHT22</text>
+<path d="M472 115 h170" stroke="#30516b"/>
+<text x="122" y="190.0" font-family="monospace" font-size="23" text-anchor="middle" fill="#ffab7b">3V3</text>
+<text x="559" y="190.0" font-family="monospace" font-size="22" text-anchor="middle" fill="#ffab7b">VCC</text>
+<path d="M220 183.0 H460" stroke="#ffab7b" stroke-width="3"/>
+<circle cx="220" cy="183.0" r="6" fill="#081222" stroke="#ffab7b" stroke-width="3"/>
+<circle cx="460" cy="183.0" r="6" fill="#081222" stroke="#ffab7b" stroke-width="3"/>
+<text x="122" y="231.0" font-family="monospace" font-size="23" text-anchor="middle" fill="#54dcfb">GPIO27</text>
+<text x="559" y="231.0" font-family="monospace" font-size="22" text-anchor="middle" fill="#54dcfb">DATA</text>
+<path d="M220 224.0 H460" stroke="#54dcfb" stroke-width="3"/>
+<circle cx="220" cy="224.0" r="6" fill="#081222" stroke="#54dcfb" stroke-width="3"/>
+<circle cx="460" cy="224.0" r="6" fill="#081222" stroke="#54dcfb" stroke-width="3"/>
+<path d="M251 224.0 v-11 l-6 -3 12 -4 -12 -4 12 -4 -6 -4 v-11" fill="none" stroke="#ffab7b" stroke-width="2"/><circle cx="251" cy="224.0" r="4" fill="#54dcfb"/><circle cx="251" cy="183.0" r="4" fill="#ffab7b"/>
+<text x="355" y="211.0" font-family="monospace" font-size="18" text-anchor="middle" fill="#ffbb88">10 kΩ to 3V3</text>
+<text x="122" y="272.0" font-family="monospace" font-size="23" text-anchor="middle" fill="#aec0d4">GND</text>
+<text x="559" y="272.0" font-family="monospace" font-size="22" text-anchor="middle" fill="#aec0d4">GND</text>
+<path d="M220 265.0 H460" stroke="#aec0d4" stroke-width="3"/>
+<circle cx="220" cy="265.0" r="6" fill="#081222" stroke="#aec0d4" stroke-width="3"/>
+<circle cx="460" cy="265.0" r="6" fill="#081222" stroke="#aec0d4" stroke-width="3"/>
+<text x="340" y="365" font-family="monospace" font-size="18" text-anchor="middle" fill="#acc4df">USB power only  /  3.3 V logic  /  Pin labels</text>
+</svg>

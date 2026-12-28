@@ -18,6 +18,14 @@ The repository includes the Arduino SDK, Home Assistant integration, sidebar das
 
 > **Version:** the Arduino SDK and HA integration identify as **0.5.0**, which brings together the Thread transport and Thread OTA previews, battery/deep-sleep support, device health profiles, restart history and the Restart button, the reviewed WiFi OTA dashboard, and the RF24, ESP-NOW and SMS gateways. See [CHANGELOG.md](CHANGELOG.md). Thread OTA and battery support remain previews: The deployed serial OTA timing repair passed a complete C6 update and postboot checks, preserving 232 entity IDs. The 288-byte/two-chunk experiment failed before activation; serial remains the default. See [measured results and limits](THREAD-OTA-SPEED-PREVIEW.md), [accepted OTA evidence](THREAD-OTA-PREVIEW.md) and [Thread transport](THREAD-TRANSPORT-PREVIEW.md).
 
+## Try a spare ESP32
+
+[Watch the one-minute demo](https://electronicstech.co.nz/start#demo) · [Browse the ten wiring guides](starter/README.md) · [Volunteer to test](https://electronicstech.co.nz/start#beta)
+
+The **ET-Core Starter beta** lets you set up a classic 4 MB ESP32 Dev Module over USB in desktop Chrome or Edge. Start with [Wi-Fi signal](https://electronicstech.co.nz/start#signal) using just the board and a data cable. Then try a door switch, a room sensor or a tiny RGB lamp. Each project uses the same firmware and saves its own settings from the browser.
+
+We’re looking for five people to try this on spare hardware. The demo uses the ET-Core panel with simulated devices. Physical validation is pending. Back up your board before flashing.
+
 ## What you get
 
 | Feature | What it does |
