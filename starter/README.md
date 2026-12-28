@@ -11,6 +11,8 @@ Use one spare classic ESP32 Dev Module with 4 MB flash and a USB data cable. The
 
 The browser sends settings directly to the trusted board. It does not authenticate the board. Settings are stored in ordinary NVS. Use Clear settings to remove the active configuration and fully erase flash before transfer to a new owner. Keep passwords, network keys and tester keys private.
 
+The [Web Serial setup source](kit.js) shows the settings exchange and local checks. It is a module from the installer and depends on the installer page for its controls.
+
 ## Build locally
 
 Compile ET_Starter with Arduino-ESP32 3.3.11, ESP32 Dev Module, 4 MB, default partition layout. Install ETCore and ETChaCha20Poly1305 from v0.5.0 plus ArduinoJson 7.4.3, DHT sensor library 1.3.9, Adafruit Unified Sensor 1.1.15, OneWire 2.3.8, DallasTemperature 3.8.0 and BH1750 1.1.4. WiFi, Wire and Preferences are part of the ESP32 core.

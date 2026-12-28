@@ -8,6 +8,8 @@
 
 # ET-Core
 
+> AI assistance was used to develop the Starter beta firmware, USB setup, guides and demo. The demo uses simulated devices. Physical validation is pending.
+
 **Local ESP32 control and telemetry for Home Assistant, with encrypted UDP communication.**
 
 ET-Core connects your own ESP32 firmware to Home Assistant without an MQTT broker or cloud service. Devices announce themselves, report their state and send small lease messages so Home Assistant can detect when they disappear. Commands have acknowledgements, retries and duplicate-command protection.
@@ -24,7 +26,7 @@ The repository includes the Arduino SDK, Home Assistant integration, sidebar das
 
 The **ET-Core Starter beta** lets you set up a classic 4 MB ESP32 Dev Module over USB in desktop Chrome or Edge. Start with [Wi-Fi signal](https://electronicstech.co.nz/start#signal) using just the board and a data cable. Then try a door switch, a room sensor or a tiny RGB lamp. Each project uses the same firmware and saves its own settings from the browser.
 
-We’re looking for five people to try this on spare hardware. The demo uses the ET-Core panel with simulated devices. Physical validation is pending. Back up your board before flashing.
+We’re looking for five people to try this on spare hardware. Back up your board before flashing.
 
 ## What you get
 
