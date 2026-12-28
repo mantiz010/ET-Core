@@ -7,7 +7,6 @@ this, the work lived on 13 separate branches and the Home Assistant
 integration in use was a hand-merged copy that matched none of them.
 
 ### Arduino SDK
-- ESP-NOW bridge lights: the 39 RGB effects (with speed and a second colour) that were added straight to the live Home Assistant on 24 December are now in the release, so installing 0.5.0 keeps them. The ElectronicsTech brand icons are back in the integration folder.
 - **Restart on request** (from 0.4.8): encrypted `{"_sys":"restart"}` command.
   The board acks, says bye, stays silent for 300 ms, then restarts.
   `allowRemoteRestart(false)` opts out. The hello advertises the `restart` feature.
@@ -29,6 +28,7 @@ integration in use was a hand-merged copy that matched none of them.
   GatewayChildrenBench, 100 Home Assistant project blueprints.
 
 ### Home Assistant integration
+- ESP-NOW bridge lights: the 39 RGB effects (with speed and a second colour) that were added straight to the live Home Assistant on 24 December are now in the release, so installing 0.5.0 keeps them. The ElectronicsTech brand icons are back in the integration folder.
 - Restart history per board (planned / without warning / while HA was off),
   a "keeps restarting" problem at 3 unplanned restarts in 24 h, and the Restart button.
 - Device health profiles (Automatic, Wired, Wi-Fi, Sleep-capable, Unknown).
