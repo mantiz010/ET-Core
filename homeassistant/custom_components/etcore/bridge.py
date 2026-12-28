@@ -10,12 +10,30 @@ import time
 from homeassistant.components.sensor import SensorEntity
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.binary_sensor import BinarySensorEntity
-from homeassistant.components.light import LightEntity, ColorMode, ATTR_BRIGHTNESS, ATTR_RGB_COLOR, ATTR_TRANSITION, LightEntityFeature
+from homeassistant.components.light import LightEntity, ColorMode, ATTR_BRIGHTNESS, ATTR_RGB_COLOR, ATTR_TRANSITION, ATTR_EFFECT, LightEntityFeature
 from homeassistant.core import callback
 from homeassistant.helpers.event import async_track_time_interval
 from .const import DOMAIN
 from .bridge_profiles import PROFILE, PROFILE_HASH, CHANNELS
 from . import rf24_profiles
+
+
+RGB_EFFECTS = (
+    "Solid", "Breathe", "Pulse", "Colour fade", "Rainbow", "Candle", "Sunrise", "Sunset", "Christmas"
+)
+ALL_RGB_EFFECTS = RGB_EFFECTS + (
+    "Christmas show", "Candy cane", "Fairy lights", "Snowfall", "Log fire", "Sugar plum", "Holly berry", "Christmas tree", "Golden bells", "Frosted pine", "Gingerbread", "Silent night",
+    "Aurora", "Ocean tide", "Coral reef", "Fireflies", "Ember glow", "Blue hour",
+    "Neon nights", "Lava lamp", "Disco glow", "Pastel sky", "Prism", "Galaxy",
+    "Heartbeat", "Shimmer", "Afterglow", "Colour swap", "Duet", "Ripple",
+)
+RGB_COMMANDS = {"rgb1": "rgb14_set", "rgb2": "rgb12_set", "rgb3": "rgb13_set"}
+
+
+def valid_colour(value):
+    return isinstance(value, dict) and all(
+        type(value.get(c)) is int and 0 <= value[c] <= 255 for c in ("r", "g", "b")
+    )
 
 
 def profile_for(info):
@@ -38,8 +56,13 @@ def valid_value(desc,value):
     if platform in ('switch','binary_sensor'):return isinstance(value,bool) or type(value) is int and value in (0,1) or type(value) is float and value in (0.,1.)
     if platform=='light':
         if not isinstance(value,dict) or value.get('state') not in ('ON','OFF'):return False
-        color=value.get('color')
-        return isinstance(color,dict) and all(type(color.get(c)) is int and 0<=color[c]<=255 for c in ('r','g','b')) and type(value.get('brightness')) is int and 0<=value['brightness']<=255
+        return (
+            valid_colour(value.get("color"))
+            and type(value.get("brightness")) is int and 0 <= value["brightness"] <= 255
+            and ("effect" not in value or value["effect"] in ALL_RGB_EFFECTS)
+            and ("speed" not in value or type(value["speed"]) is int and 1 <= value["speed"] <= 100)
+            and ("secondary" not in value or valid_colour(value["secondary"]))
+        )
     return False
 
 
@@ -58,10 +81,19 @@ def setup_bridge_platform(hass,entry,hub,add_entities,platform):
                 ent=classes[platform](hub,dev_id,key,desc,info);entities[identity]=ent;new.append(ent)
         if new:add_entities(new)
         for (did,_),ent in entities.items():
-            if did==dev_id and ent.boot!=info.get('boot'):
-                ent.boot=info.get('boot');ent.sample_at=None
-                if ent.desc['platform']=='sensor':ent._attr_native_value=None
-                else:ent._attr_is_on=None
+            if did != dev_id:
+                continue
+            reset = ent.boot != info.get("boot")
+            if reset:
+                ent.boot = info.get("boot")
+                ent.sample_at = None
+                if platform == "sensor":
+                    ent._attr_native_value = None
+                else:
+                    ent._attr_is_on = None
+            if platform == "light" and (reset or msg.get("type") == "hello"):
+                ent.configure_effects(info, reset)
+            if reset or (platform == "light" and msg.get("type") == "hello"):
                 ent.write()
         if msg.get('type')!='state':return
         payload=msg.get('payload') or {};values=payload.get('values');ages=payload.get('age_ms')
@@ -144,8 +176,58 @@ class BridgeLight(BridgeEntity,LightEntity):
     _attr_color_mode=ColorMode.RGB
     _attr_supported_color_modes={ColorMode.RGB}
     _attr_supported_features=LightEntityFeature.TRANSITION
+    _attr_effect = None
+    _attr_effect_list = None
+
+    def __init__(self, hub, dev_id, key, desc, info):
+        super().__init__(hub, dev_id, key, desc, info)
+        self.configure_effects(info, True)
+
+    def configure_effects(self, info, reset):
+        flag = (info.get("hello") or {}).get("rgb_fx")
+        supported = (
+            self.dev_class == "bridge.espnow"
+            and self.key in RGB_COMMANDS
+            and self.desc.get("command") == RGB_COMMANDS[self.key]
+            and type(flag) is int and flag == 1
+        )
+        if reset:
+            self._attr_rgb_color = self._attr_brightness = None
+        if reset or not supported:
+            self._attr_effect = self._speed = self._secondary = None
+        count = (info.get("hello") or {}).get("rgb_fx_count")
+        effects = ALL_RGB_EFFECTS if type(count) is int and count == len(ALL_RGB_EFFECTS) else RGB_EFFECTS
+        self._attr_effect_list = list(effects) if supported else None
+        if self._attr_effect not in effects:
+            self._attr_effect = self._speed = self._secondary = None
+        self._attr_supported_features = LightEntityFeature.TRANSITION
+        if supported:
+            self._attr_supported_features |= LightEntityFeature.EFFECT
+
+    @property
+    def extra_state_attributes(self):
+        attrs = super().extra_state_attributes
+        if self._attr_effect_list and self._speed is not None:
+            attrs["effect_speed"] = self._speed
+            attrs["secondary_rgb_color"] = self._secondary
+        return attrs
+
+    def apply(self, value, when):
+        if self._attr_effect_list:
+            if value.get("effect", "Solid") not in self._attr_effect_list:
+                return
+            self._attr_effect = value.get("effect", "Solid")
+            self._speed = value.get("speed", 50)
+            second = value.get("secondary", {"r": 48, "g": 32, "b": 255})
+            self._secondary = tuple(second[k] for k in ("r", "g", "b"))
+        super().apply(value, when)
+
     async def async_turn_on(self,**kwargs):
         p={'state':'ON'}
+        if ATTR_EFFECT in kwargs:
+            if kwargs[ATTR_EFFECT] not in (self._attr_effect_list or ()):
+                raise ValueError("Unsupported ESP-NOW light effect")
+            p["effect"] = kwargs[ATTR_EFFECT]
         if ATTR_BRIGHTNESS in kwargs:p['brightness']=int(kwargs[ATTR_BRIGHTNESS])
         if ATTR_RGB_COLOR in kwargs:p['color']=dict(zip(('r','g','b'),map(int,kwargs[ATTR_RGB_COLOR])))
         if ATTR_TRANSITION in kwargs:
