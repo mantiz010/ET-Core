@@ -16,7 +16,7 @@ ET-Core connects your own ESP32 firmware to Home Assistant without an MQTT broke
 
 The repository includes the Arduino SDK, Home Assistant integration, sidebar dashboard, firmware examples and protocol specification.
 
-[Get started](#get-started) · [Downloads](https://github.com/mantiz010/ET-Core/releases/latest) · [Network map](docs/gateway-network-map.md) · [Protocol](spec/protocol-v1.md) · [Test results](#tested-scale)
+[Install from Marketplace](#1-install-et-core-from-home-assistant-marketplace) · [Get started](#get-started) · [Downloads](https://github.com/mantiz010/ET-Core/releases/latest) · [Network map](docs/gateway-network-map.md) · [Protocol](spec/protocol-v1.md) · [Test results](#tested-scale)
 
 > **Version:** the Arduino SDK and HA integration identify as **0.5.0**, which brings together the Thread transport and Thread OTA previews, battery/deep-sleep support, device health profiles, restart history and the Restart button, the reviewed WiFi OTA dashboard, and the RF24, ESP-NOW and SMS gateways. See [CHANGELOG.md](CHANGELOG.md). Thread OTA and battery support remain previews: The deployed serial OTA timing repair passed a complete C6 update and postboot checks, preserving 232 entity IDs. The 288-byte/two-chunk experiment failed before activation; serial remains the default. See [measured results and limits](THREAD-OTA-SPEED-PREVIEW.md), [accepted OTA evidence](THREAD-OTA-PREVIEW.md) and [Thread transport](THREAD-TRANSPORT-PREVIEW.md).
 
@@ -24,7 +24,7 @@ The repository includes the Arduino SDK, Home Assistant integration, sidebar das
 
 [Watch the one-minute demo](https://electronicstech.co.nz/start#demo) · [Browse the ten wiring guides](starter/README.md) · [Volunteer to test](https://electronicstech.co.nz/start#beta)
 
-The **ET-Core Starter beta** lets you set up a classic 4 MB ESP32 Dev Module over USB in desktop Chrome or Edge. Start with [Wi-Fi signal](https://electronicstech.co.nz/start#signal) using just the board and a data cable. Then try a door switch, a room sensor or a tiny RGB lamp. Each project uses the same firmware and saves its own settings from the browser.
+The **ET-Core Starter beta** lets you set up a classic 4 MB ESP32 Dev Module over USB in desktop Chrome or Edge. Start with [Wi-Fi signal](https://electronicstech.co.nz/projects#signal) using just the board and a data cable. Then try a door switch, a room sensor or a tiny RGB lamp. Each project uses the same firmware and saves its own settings from the browser.
 
 We’re looking for five people to try this on spare hardware. Back up your board before flashing.
 
@@ -62,16 +62,32 @@ Direct Wi-Fi devices are best suited to powered installations. Battery nodes tha
 
 ## Get started
 
-### 1. Install the Home Assistant integration
+### 1. Install ET-Core from Home Assistant Marketplace
 
-**HACS custom repository:**
+[![Open ET-Core in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mantiz010&repository=ET-Core-Home-Assistant&category=integration)
 
-1. Open **HACS → Custom repositories**.
-2. Add `https://github.com/mantiz010/ET-Core` with category **Integration**.
-3. Find **ET-Core**, download it and restart Home Assistant.
-4. Open **Settings → Devices & services → Add integration → ET-Core**.
+Use the button above or follow these steps in Home Assistant **2026.11 or later**.
 
-**Manual installation:** copy [`homeassistant/custom_components/etcore`](homeassistant/custom_components/etcore) into `/config/custom_components/etcore`, or extract `etcore-ha.zip` from a [release](https://github.com/mantiz010/ET-Core/releases/latest) there. Restart HA, then add the integration as above.
+1. As an administrator, open **Settings → Marketplace → Add from link**. Connect GitHub if prompted.
+2. Paste the [Home Assistant package](https://github.com/mantiz010/ET-Core-Home-Assistant) URL below into **GitHub link**. Select **Add** and choose **Integration** if asked.
+
+   ```text
+   https://github.com/mantiz010/ET-Core-Home-Assistant
+   ```
+
+3. Open **ET-Core**, choose **Install** and confirm the version. Restart Home Assistant if prompted.
+4. Continue in the setup dialog or go to **Settings → Devices & services → Add integration → ET-Core**. For a new hub, generate a key in step 2 and use UDP port `5560` on both ends.
+
+The Marketplace package follows the stable 0.4 series. **Already testing 0.5.0?** Stay on the beta to keep its features. Back up Home Assistant before changing versions.
+
+For Marketplace installations, check **Settings → Updates** and restart Home Assistant after updating.
+
+<details>
+<summary>Manual installation or older Home Assistant versions</summary>
+
+Download [etcore-ha.zip](https://github.com/mantiz010/ET-Core/releases/latest/download/etcore-ha.zip) from the latest stable release. Extract it so that `/config/custom_components/etcore/manifest.json` exists. Restart Home Assistant and add **ET-Core** under **Settings → Devices & services**. Use one installation method per Home Assistant instance.
+
+</details>
 
 ### 2. Generate a network key
 
