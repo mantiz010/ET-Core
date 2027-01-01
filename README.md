@@ -64,21 +64,13 @@ Direct Wi-Fi devices are best suited to powered installations. Battery nodes tha
 
 ### 1. Install ET-Core from Home Assistant Marketplace
 
+1. Search for **ET-Core** under **Settings → Marketplace**. You’ll need an administrator account and Home Assistant **2026.11 or later**.
+2. Select **ET-Core**, choose **Install** and confirm the version. Restart Home Assistant if prompted.
+3. Continue in the setup dialog or go to **Settings → Devices & services → Add integration → ET-Core**. For a new hub, [generate a network key](#2-generate-a-network-key) and use UDP port `5560` on both ends.
+
 [![Open ET-Core in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mantiz010&repository=ET-Core-Home-Assistant&category=integration)
 
-Use the button above or follow these steps in Home Assistant **2026.11 or later**.
-
-1. As an administrator, open **Settings → Marketplace → Add from link**. Connect GitHub if prompted.
-2. Paste the [Home Assistant package](https://github.com/mantiz010/ET-Core-Home-Assistant) URL below into **GitHub link**. Select **Add** and choose **Integration** if asked.
-
-   ```text
-   https://github.com/mantiz010/ET-Core-Home-Assistant
-   ```
-
-3. Open **ET-Core**, choose **Install** and confirm the version. Restart Home Assistant if prompted.
-4. Continue in the setup dialog or go to **Settings → Devices & services → Add integration → ET-Core**. For a new hub, generate a key in step 2 and use UDP port `5560` on both ends.
-
-The Marketplace package follows the stable 0.4 series. **Already testing 0.5.0?** Stay on the beta to keep its features. Back up Home Assistant before changing versions.
+The [Marketplace package](https://github.com/mantiz010/ET-Core-Home-Assistant) follows the stable 0.4 series. **Already testing 0.5.0?** Stay on the beta to keep its features. Back up Home Assistant before changing versions.
 
 For Marketplace installations, check **Settings → Updates** and restart Home Assistant after updating.
 
